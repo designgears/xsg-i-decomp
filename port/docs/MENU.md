@@ -384,7 +384,7 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] soft_particles` | `0` | 0, 1 | live | – | New renderer: effects fade out where they meet the floor and walls behind them, instead of ending in a straight line (an addition; the PS2 cut them). |
 | `[renderer] engine` | `new` | new, ps2 | live | – | What draws the game: new, the PC engine (ENGINE.md); ps2, the PS2's graphics chip reproduced, at 512 x 448. Any other value (older files: classic) is read as new; an older file with native = 0 and no engine, as ps2. |
 | `[renderer] resolution` | `auto` | exact, auto, 50, 67, 75, 100, 141, 200 | live | – | New engine: the scene's size in percent of the window's height and width. auto: up to 200, as the graphics card allows; exact: 448 lines times `native_scale`. |
-| `[renderer] antialiasing` | `1` | 0, 1, 2, 3 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less (Edge smoothing): 1 fast (morphological), 2 fine (in the manner of SMAA), 3 temporal (TAA: the models drawn a fraction of a pixel aside each picture and laid over the pictures before; at any resolution, on the scene before it is scaled; fine where it cannot). High and Ultra take 2, Remastered 3. |
+| `[renderer] antialiasing` | `1` | 0, 1, 2, 3 | live | – | New engine: edges smoothed in the finished picture at a `resolution` of 100 or less (Edge smoothing): 1 fast (morphological), 2 fine (in the manner of SMAA), 3 temporal (TAA: the models drawn a fraction of a pixel aside each picture and laid over the pictures before; at any resolution, on the scene before it is scaled; fine where it cannot). High and Ultra take 2, Redux 3. |
 | `[renderer] texture_filter` | `smooth` | original, smooth | live | – | New engine: mipmaps and 16x anisotropic filtering, or the PS2's sampling. |
 | `[renderer] textures` | `original` | original, enhanced | live | – | New engine: the models' textures at four times their size, made in the background and kept in the cache folder. |
 | `[renderer] texture_cache` | `2048` | 256..1048576 | live | – | New renderer: the most the cache folder's enhanced textures may take, in MB; the ones longest unused go first (all the game's come to about 1.4 GB). |
@@ -395,13 +395,13 @@ environment variable the setting took over; it is no longer read.
 | `[renderer] sharpen` | `0` | 0..100 | live | – | New engine: the 3D picture is sharpened after it is enlarged to the window, before text and menus are drawn, in percent. 0 = off. |
 | `[renderer] rim_light` | `0` | 0..100 | live | – | New engine: a soft edge of light round the characters, in the colors of what lies around them, in percent. 0 = off. |
 | `[renderer] character_shading` | `1` | 0, 1 | live | – | New engine: hair, skin, cloth and eyes of character models from mods are lit as such (MODS.md, Models), and those figures throw a shadow on themselves. The game's own models stay as they are. |
-| `[renderer] surface_detail` | `0` | 0..100 | live | – | New engine: relief out of the textures (Surface detail): where a texture is darker than around it (a seam, a groove) the picture darkens a little, the light the game gave is changed as by bumps of the texture's height, and what the artists named metal takes a faint shine. Faces, what glows and what is blended keep theirs. Remastered 60. |
-| `[renderer] relief` | `0` | 0..100 | live | – | New engine: the seams, tiles and panels of floors and walls are cut into them: they shift against each other as the camera moves, in percent of 4 cm at most. 0 = flat. Remastered 50. |
-| `[renderer] character_light` | `0` | 0..100 | live | – | New engine: the characters are lit from where the room's light comes from, as their shadows fall, and shade themselves and each other, in percent. 0 = as the game lights them. Needs `shadows`. Remastered 80. |
-| `[renderer] character_shine` | `0` | 0..100 | live | – | New engine: hair, metal and leather of the characters shine in the light, each in its own way, in percent. 0 = off. Needs `shadows`. Remastered 60. |
-| `[renderer] effect_light` | `0` | 0..100 | live | – | New engine: spells, shots and explosions shine on the floor, the walls and the people round them, in percent. 0 = off. Remastered 60. |
-| `[renderer] light_beams` | `0` | 0..100 | live | – | New engine: the air under a room's bright lamps is lit, and dust drifts through it, in percent. 0 = off. Remastered 60. |
-| `[renderer] distance_blur` | `0` | 0..100 | live | – | New engine: in play, what lies far behind the character is a little out of focus, in percent. 0 = off. Remastered 50; cutscenes have `depth_of_field`. |
+| `[renderer] surface_detail` | `0` | 0..100 | live | – | New engine: relief out of the textures (Surface detail): where a texture is darker than around it (a seam, a groove) the picture darkens a little, the light the game gave is changed as by bumps of the texture's height, and what the artists named metal takes a faint shine. Faces, what glows and what is blended keep theirs. Redux 60. |
+| `[renderer] relief` | `0` | 0..100 | live | – | New engine: the seams, tiles and panels of floors and walls are cut into them: they shift against each other as the camera moves, in percent of 4 cm at most. 0 = flat. Redux 50. |
+| `[renderer] character_light` | `0` | 0..100 | live | – | New engine: the characters are lit from where the room's light comes from, as their shadows fall, and shade themselves and each other, in percent. 0 = as the game lights them. Needs `shadows`. Redux 80. |
+| `[renderer] character_shine` | `0` | 0..100 | live | – | New engine: hair, metal and leather of the characters shine in the light, each in its own way, in percent. 0 = off. Needs `shadows`. Redux 60. |
+| `[renderer] effect_light` | `0` | 0..100 | live | – | New engine: spells, shots and explosions shine on the floor, the walls and the people round them, in percent. 0 = off. Redux 60. |
+| `[renderer] light_beams` | `0` | 0..100 | live | – | New engine: the air under a room's bright lamps is lit, and dust drifts through it, in percent. 0 = off. Redux 60. |
+| `[renderer] distance_blur` | `0` | 0..100 | live | – | New engine: in play, what lies far behind the character is a little out of focus, in percent. 0 = off. Redux 50; cutscenes have `depth_of_field`. |
 | `[renderer] haze` | `0` | 0..100 | live | – | New engine: what lies far in the picture gives way a little to the colour of the distance (from the picture itself), by the picture's own depth: the nearest stays clear, the farthest takes most. In percent. 0 = off. |
 | `[renderer] reflections` | `0` | 0..100 | live | – | New engine: flat floors mirror what stands on them and around them, as far as the picture shows it, in percent. 0 = off. |
 | `[renderer] depth_of_field` | `0` | 0..100 | live | – | New engine: in cutscene close-ups, what lies far from the character in focus is blurred as a camera lens would, in percent. 0 = off. |
@@ -454,7 +454,7 @@ environment variable the setting took over; it is no longer read.
 | `[game] uncensored` | `0` | 0, 1 | live | – | Uncensored 3039C scene: plays uncensored/3039C_un.pss in place of the disc's 3039C.pss. |
 | `[game] uncensored_subs` | `1` | 0, 1 | live | – | English subtitles at the top of the screen in the uncensored 3039C (its picture has the Japanese release's subtitles). |
 | `[game] uncensored_dir` | (empty) | text | live | – | Folder holding 3039C_un.pss (empty: the uncensored folder in the install root, else <game_dir>/uncensored). |
-| `[game] save_dir` | (empty) | text | restart | – | Folder for saves (empty: Saved Games\Xenosaga Episode I; on Linux ~/.local/share/xsg/saves). |
+| `[game] save_dir` | (empty) | text | restart | – | Folder for saves (empty: Saved Games\Xenosaga Episode I Redux; on Linux ~/.local/share/xsg/saves). |
 | `[game] autosave` | `1` | 0, 1 | live | – | Save on entering a room, at most once a minute. |
 | `[game] autosave_keep` | `3` | 1..20 | live | – | How many autosaves are kept. |
 | `[game] autosave_scenes` | `1` | 0, 1 | live | – | Also save at the start of every cutscene (`scene.xsgsave`, one file, "Scene start" on the Saves page); its load starts that scene again. Modern menus only (spec/save.md §2). |
@@ -744,6 +744,9 @@ does) and publishes `HudTitle`. Its parts:
   seam while the logo keeps its size and place.
 - **The copyright lines** are too small to come out of the upscaler readable. On the US disc's picture (known by its
   checksum) they are painted out with the ground and set in type at their place; any other picture keeps its own.
+- **The mark**: REDUX, under the end of the logo (`Mark`; `port/assets/title/redux.png`, and its letters in white for the
+  light that runs over it every eight seconds, not with `ui_motion = 0`). It was drawn for this port; the disc's picture
+  is not changed. The classic interface shows the title without it.
 - **The dust**: the 256 motes the PS2 title blows outwards (`particle_reset`), at half its speed, small and faint;
   none with `ui_motion = 0`.
 - **The menu**: New game, Continue (or Import save when there is no save), Theater, Settings, Quit. Continue shows the
@@ -964,12 +967,12 @@ are hidden (Upscaling and Integer scaling with the new engine, which draws at th
 | Standard | new | auto | 0 | 0 | original | (kept) | crt off |
 | High | new | auto | 60 | 0 | original | (kept) | crt off |
 | Ultra | new | auto | 60 | 50 | enhanced | enhanced | crt off; glow, bounce light, rim light, sharpening, reflections, depth of field, color grading, haze, surface detail, relief, character lighting, material shine, light from effects, light beams, background blur off |
-| Remastered | new | auto | 75 | 65 | enhanced | enhanced | crt off; glow 35, bounce light 40, rim light 50, sharpening 40, reflections 40, depth of field 50, color grading 50, haze 40, surface detail 60, edge smoothing temporal, lighting quality full, texture filtering smooth; relief 50, character lighting 80, material shine 60, light from effects 60, light beams 60, background blur 50, character shading on |
+| Redux | new | auto | 75 | 65 | enhanced | enhanced | crt off; glow 35, bounce light 40, rim light 50, sharpening 40, reflections 40, depth of field 50, color grading 50, haze 40, surface detail 60, edge smoothing temporal, lighting quality full, texture filtering smooth; relief 50, character lighting 80, material shine 60, light from effects 60, light beams 60, background blur 50, character shading on |
 | Original | ps2 | | | | | | 4:3, crt off |
 | Original with CRT filter | ps2 | | | | | | 4:3, crt consumer |
 | Steam Deck | new | 100 | 0 | 0 | original | (kept) | frame rate original |
 
-**When Remastered grows** (`pcui::FillLook`, at the start): a settings file that says Remastered in every key it has, but was written before the preset had all of
+**When Redux grows** (`pcui::FillLook`, at the start): a settings file that says Redux in every key it has, but was written before the preset had all of
 today's, gets the others and is saved, or the preset would show Custom with what is new off. A file with one key set otherwise is left alone.
 
 `auto` goes up to 200 % where the card has time for it (ENGINE.md), so Ultra on a strong card is drawn at twice the window: on the RTX 5090 it began and

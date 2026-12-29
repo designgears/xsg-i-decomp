@@ -7,7 +7,7 @@
 #              lowered from a build configured with -DXSG_PACKAGED=ON (no build machine's paths in it)
 #   GPU_BUILD  the xsg-gpu build folder (MACOS.md): xsg-gpu with the Vulkan loader, both drivers and SDL3 next to it
 #   LICENSES   the folder `licenses.sh OUT BUILD SDL_LICENSE mac` made on Linux
-#   OUT        default: ./Xenosaga Episode I.app; the disk image is OUT without .app, plus .dmg
+#   OUT        default: ./Xenosaga Episode I Redux.app; the disk image is OUT without .app, plus .dmg
 #
 # The game starts its renderer as <its folder>/gpu/xsg-gpu (here through a link named as the game): the app is Contents/MacOS/xsg and Contents/MacOS/gpu, a
 # link to Contents/Resources/gpu, which holds the build folder's files as they are (the drivers' manifests point at
@@ -15,7 +15,7 @@
 # The binaries hold none of the game's bytes: the game reads them from the player's own disc image.
 set -eu
 [ $# -ge 3 ] || { sed -n '4,11p' "$0"; exit 2; }
-game=$1 gpu=$2 lic=$3 out=${4:-"Xenosaga Episode I.app"}
+game=$1 gpu=$2 lic=$3 out=${4:-"Xenosaga Episode I Redux.app"}
 here=$(cd "$(dirname "$0")" && pwd)
 for f in "$game" "$gpu/xsg-gpu"; do [ -x "$f" ] || { echo "missing $f" >&2; exit 1; }; done
 for f in SOURCES.txt THIRD_PARTY.md KosmicKrisp.MIT.txt; do
@@ -31,7 +31,7 @@ ln -s ../Resources/gpu "$out/Contents/MacOS/gpu"
 cp "$gpu/xsg-gpu" "$gpu"/*.dylib "$r/"
 # the game starts the renderer by this link: the Dock and the menu bar name a program without a bundle of its own by
 # the path it was started by ("xsg-gpu" otherwise)
-ln -s xsg-gpu "$r/Xenosaga Episode I"
+ln -s xsg-gpu "$r/Xenosaga Episode I Redux"
 cp -R "$gpu/vulkan/icd.d" "$r/vulkan/"
 # runtime data (port/assets: input prompt icons, the upscaler's weights): xsg-gpu looks in <its folder>/../share/xsg
 mkdir -p "$out/Contents/Resources/share/xsg"
@@ -73,8 +73,8 @@ cat > "$out/Contents/Info.plist" <<'EOF'
 	<key>CFBundleExecutable</key><string>xsg</string>
 	<key>CFBundleIconFile</key><string>xsg</string>
 	<key>CFBundleIdentifier</key><string>org.xsgport.xsg</string>
-	<key>CFBundleName</key><string>Xenosaga Episode I</string>
-	<key>CFBundleDisplayName</key><string>Xenosaga Episode I</string>
+	<key>CFBundleName</key><string>Xenosaga Episode I Redux</string>
+	<key>CFBundleDisplayName</key><string>Xenosaga Episode I Redux</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>1.0</string>
 	<key>CFBundleVersion</key><string>1</string>

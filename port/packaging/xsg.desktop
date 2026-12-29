@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Xenosaga Episode I
-Comment=PC port of Xenosaga Episode I (needs your own disc image)
+Name=Xenosaga Episode I Redux
+Comment=Xenosaga Episode I as a PC game (needs your own disc image)
 Exec=xsg
 Icon=xsg
 Terminal=false

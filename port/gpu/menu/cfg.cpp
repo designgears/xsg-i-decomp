@@ -325,7 +325,7 @@ bool SaveNow() {
     };
     FILE* f = std::fopen(tmp.c_str(), "w");
     if (!f) return failed();
-    std::fprintf(f, "# Xenosaga Episode I PC port settings (written by the in-game menu, F1).\n"
+    std::fprintf(f, "# Xenosaga Episode I Redux settings (written by the in-game menu, F1).\n"
                     "# The only environment variable is XSG_CONFIG (another settings file).  See port/docs/MENU.md.\n");
     static const char* kOrder[] = {"display", "renderer", "game", "audio", "gamepad", "overlay", "keyboard", "debug"};
     std::vector<std::string> order(std::begin(kOrder), std::end(kOrder));

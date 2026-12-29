@@ -1,7 +1,7 @@
 # Packaging: one AppImage (Linux), one zip (Windows), one app (macOS)
 
 `port/packaging/make_appimage.sh` packs the built port (`port/build`) into
-`Xenosaga_Episode_I-x86_64.AppImage`, which runs on a typical x86-64 Linux desktop
+`Xenosaga_Episode_I_Redux-x86_64.AppImage`, which runs on a typical x86-64 Linux desktop
 with Vulkan, including one with no 32-bit (multilib) libraries installed.
 
 ## No game data in the package
@@ -65,7 +65,7 @@ punctuation as Japanese glyphs.
 
 ```sh
 cmake --build port/build -j16              # or pass --build (takes /tmp/xsg-build.lock)
-port/packaging/make_appimage.sh            # -> ./Xenosaga_Episode_I-x86_64.AppImage
+port/packaging/make_appimage.sh            # -> ./Xenosaga_Episode_I_Redux-x86_64.AppImage
 port/packaging/make_appimage.sh --out /tmp/x.AppImage --keep-appdir
 ```
 
@@ -225,7 +225,7 @@ AppImage runtime.
 ## Windows zip
 
 `port/packaging/make_windows_zip.sh` packs the MinGW cross build ([WINDOWS.md](WINDOWS.md)) into
-`Xenosaga_Episode_I-Windows.zip`. The same rules apply as for the AppImage: your copy only, and no
+`Xenosaga_Episode_I_Redux-Windows.zip`. The same rules apply as for the AppImage: your copy only, and no
 game data (the same refusal list, plus `*.ovl`, with the same `uncensored/3039C_un.pss` exception).
 
 ```sh
@@ -242,7 +242,7 @@ only the UCRT, `KERNEL32`, `SHELL32`, `ole32`, `WINMM`, `WS2_32` and `api-ms-win
 `MinGW-w64-runtime.txt` for its winpthread; no path of the build machine in it).
 
 ```
-Xenosaga_Episode_I/
+Xenosaga_Episode_I_Redux/
   xsg.exe                 the 64-bit game (--game64; static, icon + version resource)
   xsg32.exe               with --game64 (else xsg.exe): stub at image base 0x10000 (reserves PS2 RAM;
                           icon + version resource) that loads xsg.dll
@@ -265,7 +265,7 @@ Xenosaga_Episode_I/
 * `-DXSG_PACKAGED=ON` keeps source-tree and build-tree paths out of the binaries (checked:
   `strings` finds none). That means no default game dir, so a fresh install shows the setup
   screen, and the icons are found next to the executable.
-* Staged in `<build>/zip/Xenosaga_Episode_I` beside the build. `.work/linux/winbuild.sh [OUT.zip]`
+* Staged in `<build>/zip/Xenosaga_Episode_I_Redux` beside the build. `.work/linux/winbuild.sh [OUT.zip]`
   (outside git) cross-builds a checkout into the zip in an Arch container ([WINDOWS.md](WINDOWS.md#building)).
 * README.txt says where the saves, settings, mods, shader cache and crash reports are (all outside the game's folder,
   so a newer zip unpacked over an older one keeps them), and that the game says why it stopped and writes a report.
@@ -296,7 +296,7 @@ Apple silicon only (arm64; no universal build). Made in three steps, the first t
 The release workflow does the same: job `macos-game` (the Linux container, steps 1 and 2, SDL3's licence from Arch's
 `sdl3` package, byte for byte the one in SDL3-3.4.20.dmg) hands its folder to job `macos` (`macos-15`, Apple silicon),
 which fetches CMake 4.5.2, Ninja 1.13.2, SDL3 3.4.20 and the Vulkan SDK 1.4.370.0 by their pinned SHA-256 sums (the
-SDK installed headless into the job's folder), and makes `Xenosaga_Episode_I-macos.dmg` for the release. Tried
+SDK installed headless into the job's folder), and makes `Xenosaga_Episode_I_Redux-macos.dmg` for the release. Tried
 (2026-12-25) by running the `macos` job's own steps, as Actions runs them (`.work/tools/mac-game/ci/runjob.py`: the
 workflow's and job's environment, `GITHUB_ENV` and `GITHUB_PATH`, `bash -eo pipefail`), on the Mac mini in an empty
 folder holding a clean checkout (`git ls-files`, nothing of `.work`) and the `macos-game` folder made here: tools
@@ -315,12 +315,12 @@ function names in the native stack (X32.md, Crash addresses). The AppImage's and
 `xsg`, `xsg64`, `xsg-gpu`, `xsg.exe`, `xsg.dll`, `xsg32.exe` and `xsg-gpu.exe` finds no `/Users/` and no home folder but the
 game's own, only the container's `/w/port/...` assert paths above and MinGW's own `/build/mingw-w64-...` ones.
 
-It makes `Xenosaga Episode I.app`, signed ad hoc (no Apple account), and `Xenosaga Episode I.dmg` (the app and a
+It makes `Xenosaga Episode I Redux.app`, signed ad hoc (no Apple account), and `Xenosaga Episode I Redux.dmg` (the app and a
 link to Applications, made with `hdiutil` without mounting anything). The same rules apply: your copy only, no
 game data.
 
 ```
-Xenosaga Episode I.app/Contents/
+Xenosaga Episode I Redux.app/Contents/
   Info.plist              CFBundleIconFile xsg, LSMinimumSystemVersion 14.4
   MacOS/xsg               the game (arm64, the x32 lowering)
   MacOS/gpu -> ../Resources/gpu
@@ -330,15 +330,15 @@ Xenosaga Episode I.app/Contents/
   Resources/licenses/     licenses.sh's texts, THIRD_PARTY.md and SOURCES.txt
 ```
 
-* The game starts its renderer as `<its folder>/gpu/Xenosaga Episode I`, a link to `xsg-gpu` beside it (else as
+* The game starts its renderer as `<its folder>/gpu/Xenosaga Episode I Redux`, a link to `xsg-gpu` beside it (else as
   `gpu/xsg-gpu`): macOS names a program without a bundle of its own by the file it was started as, so the menu bar,
-  the Dock and the app switcher say "Xenosaga Episode I", not "xsg-gpu". xsg-gpu shows `Resources/xsg.png` as its
+  the Dock and the app switcher say "Xenosaga Episode I Redux", not "xsg-gpu". xsg-gpu shows `Resources/xsg.png` as its
   Dock icon (`mac.cpp ShowIcon`, through `SDL_SetWindowIcon`). Tried (2026-12-26, `.work/tools/window/mac/probe*.sh`,
   a one-run agent in the GUI session with no window and no Dock tile): an `Info.plist` section in the binary or beside
   it gives `NSBundle`'s name but leaves `NSRunningApplication.localizedName` "xsg-gpu"; a link, or the file renamed,
-  gives "Xenosaga Episode I"; argv[0] alone does not; a nested bundle would too, but changes the layout. The link
+  gives "Xenosaga Episode I Redux"; argv[0] alone does not; a nested bundle would too, but changes the layout. The link
   survives `codesign --verify --deep --strict` and the disk image, and the app started headless from the opened image
-  runs `…/gpu/Xenosaga Episode I` (`.work/tools/window/mac/start.sh`). Only an eye on the screen can confirm the bold
+  runs `…/gpu/Xenosaga Episode I Redux` (`.work/tools/window/mac/start.sh`). Only an eye on the screen can confirm the bold
   name in the menu bar, the Dock tile's name and icon, and that no second tile (the outer app's, bouncing) appears; if
   one does, `LSUIElement` in the outer app's `Info.plist` is the thing to try.
 * The renderer's folder lies in `Resources` because
@@ -371,26 +371,26 @@ Xenosaga Episode I.app/Contents/
 
 ### Opening it from the Finder (not yet done: it needs a window on the Mac's screen)
 
-1. Copy `Xenosaga Episode I.dmg` to the Mac and double-click it; a window shows the app and an Applications folder.
+1. Copy `Xenosaga Episode I Redux.dmg` to the Mac and double-click it; a window shows the app and an Applications folder.
    Drag the app onto Applications, then eject the disk image.
 2. In Applications, double-click the app. A disk image copied with `scp` or from a USB stick is not marked, and
    the app opens at once. One that was downloaded (a browser, Mail or AirDrop mark it) meets Gatekeeper, because
    the app is signed ad hoc and not by a developer Apple knows (`spctl --assess` says "rejected"; `codesign -dv`:
    `Signature=adhoc`, no team). What the owner sees, in macOS 15 and later (Apple's documented behaviour; not seen
    here, as it needs a window):
-   * "“Xenosaga Episode I” Not Opened. Apple could not verify “Xenosaga Episode I” is free of malware that may harm
+   * "“Xenosaga Episode I Redux” Not Opened. Apple could not verify “Xenosaga Episode I Redux” is free of malware that may harm
      your Mac or compromise your privacy." with Done and Move to Trash. Click Done. (Control-click > Open no longer
      gets past it.)
-   * Open System Settings > Privacy & Security and scroll down to "“Xenosaga Episode I” was blocked to protect your
+   * Open System Settings > Privacy & Security and scroll down to "“Xenosaga Episode I Redux” was blocked to protect your
      Mac." Click Open Anyway, then Open Anyway again in the question that follows, and confirm with the Mac's
      password or Touch ID. Only the first start asks; the app then opens like any other.
    * Started from the disk image itself, or from Downloads without moving it first, a marked app runs from a
      hidden read-only copy (App Translocation): a disc image beside it is not found there, and the setup screen
      asks for one. Drag the app to Applications with the Finder first.
-   * "“Xenosaga Episode I” is damaged and can't be opened. You should move it to the Trash." means the app's
+   * "“Xenosaga Episode I Redux” is damaged and can't be opened. You should move it to the Trash." means the app's
      signature no longer matches its files: something inside the app was changed or added (put the disc image
      beside the app, never in it). Copy a fresh app from the disk image.
-   * In Terminal, `xattr -dr com.apple.quarantine "/Applications/Xenosaga Episode I.app"` takes the mark off, with
+   * In Terminal, `xattr -dr com.apple.quarantine "/Applications/Xenosaga Episode I Redux.app"` takes the mark off, with
      the same result as Open Anyway.
 3. Expected: the app's icon (a star in two orbits on dark blue) in the Dock, one window of 1920 x 1080 or the
    screen's size, and the setup screen saying no disc image is selected (none in /Applications). Click Select disc
@@ -400,7 +400,7 @@ Xenosaga Episode I.app/Contents/
    start goes past the setup screen straight to the logos. `~/Library/Application Support/xsg` holds `settings.ini`
    and `saves`.
 5. Once, what a Mac user expects (2026-12-25; read in the code and SDL's, not seen, as each needs a window):
-   * The app menu's items read Xenosaga Episode I (About, Hide, Quit): `xsg-gpu` names itself with `SDL_SetAppMetadata`
+   * The app menu's items read Xenosaga Episode I Redux (About, Hide, Quit): `xsg-gpu` names itself with `SDL_SetAppMetadata`
      before `SDL_Init`, and SDL's `GetApplicationName` (SDL_cocoaevents.m) takes that before any Info.plist. The bold
      name beside the Apple menu and the Dock's come from the process, not from SDL: xsg-gpu lies outside
      `Contents/MacOS` with no Info.plist of its own, so they may read `xsg-gpu` (a small bundle of its own around it

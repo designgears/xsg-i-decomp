@@ -312,7 +312,7 @@ if(WIN32)
     COMMENT "Linking xsg.dll")
   # icon + version resource (port/packaging/windows)
   include(${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/resources.cmake)
-  xsg_windows_rc(XSG_STUB_RC xsg "Xenosaga Episode I (PC port)")
+  xsg_windows_rc(XSG_STUB_RC xsg "Xenosaga Episode I Redux")
   add_custom_command(
     OUTPUT ${CMAKE_BINARY_DIR}/xsg_res.o
     COMMAND ${XSG_MINGW_PREFIX}-windres ${XSG_STUB_RC} -O coff -o ${CMAKE_BINARY_DIR}/xsg_res.o

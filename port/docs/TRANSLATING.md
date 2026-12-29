@@ -61,7 +61,7 @@ letters.
 The same choices in every language, so the pages read as one. German (`de.po`) is the example to follow.
 
 - **Names that stay as they are:** Ether, A.G.W.S., U.M.N., EVS, Boost, Tech, Skill(s), Gnosis, Segment File,
-  Segment Address, Drill, Xenocard, HP, EP, AP, T.Pts, E.Pts, S.Pts, G (the money), Xenosaga Episode I, every person,
+  Segment Address, Drill, Xenocard, HP, EP, AP, T.Pts, E.Pts, S.Pts, G (the money), Xenosaga Episode I, Redux, every person,
   place and ship (KOS-MOS, Shion, Durandal, Kukai Foundation...), and what the disc names (items, techs, enemies).
 - **Tone:** the player is spoken to as a friend (German "du", French "tu", Spanish "tú", Italian "tu", Brazilian
   Portuguese "você"). Short plain sentences, sentence case (only the first word and names capitalized, as the English

@@ -447,7 +447,7 @@ struct Renderer {
     bool InitWindow() {
 #ifdef XSG_GPU_SDL
 #ifdef __APPLE__   // the name in the menu bar ("Quit ..."): xsg-gpu has no Info.plist of its own.  Elsewhere it would rename the window's class.
-        SDL_SetAppMetadata("Xenosaga Episode I", nullptr, nullptr);
+        SDL_SetAppMetadata("Xenosaga Episode I Redux", nullptr, nullptr);
 #endif
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) { Log("SDL_Init: %s", SDL_GetError()); return false; }
         int scale = xsgcfg::GetInt("display.window_scale");
@@ -456,7 +456,7 @@ struct Renderer {
         platform = std::make_unique<SdlPlatform>();
         int ww, wh;
         WindowSize(scale, &ww, &wh);
-        platform->win = SDL_CreateWindow("Xenosaga Episode I", ww, wh,
+        platform->win = SDL_CreateWindow("Xenosaga Episode I Redux", ww, wh,
                                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!platform->win) { Log("SDL_CreateWindow: %s", SDL_GetError()); return false; }
 #ifdef __APPLE__
@@ -679,7 +679,7 @@ struct Renderer {
             Log("first start: the \"%s\" graphics preset for this card", eg::card::Look());
         } else if (pcui::FillLook()) {
             xsgcfg::SaveNow();
-            Log("the Remastered preset: what is new in it since this file was written is on");
+            Log("the Redux preset: what is new in it since this file was written is on");
         }
         eg::Init(dev, shm);
         if (!eg::Alone() && !StartGs()) {

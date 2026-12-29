@@ -147,7 +147,7 @@ XSG_SETTING("game.log_button", 0, "none", "none|l3|r3", 1, "Before the bindings 
 XSG_SETTING("game.quick_heal", 0, "ethers", "off|ethers|items", 1, "H while exploring heals everybody under 90 % HP without the menu: with the healing Ethers there is EP for and then with items, or with items only.")
 XSG_SETTING("game.heal_button", 0, "none", "none|l3|r3", 1, "Before the bindings had it: a gamepad button for the quick heal. Now only the default of [gamepad_actions].")
 XSG_SETTING("game.update_check", 0, "0", "0|1", 1, "At the title, ask the port's releases page on GitHub which version is the newest, and say so when it is newer. Sends nothing about the player; downloads nothing.")
-XSG_SETTING("game.save_dir", 0, "", 0, 0, "Folder for saves (empty: Saved Games\\Xenosaga Episode I; on Linux ~/.local/share/xsg/saves).")
+XSG_SETTING("game.save_dir", 0, "", 0, 0, "Folder for saves (empty: Saved Games\\Xenosaga Episode I Redux; on Linux ~/.local/share/xsg/saves).")
 XSG_SETTING("game.autosave", 0, "1", "0|1", 1, "Save on entering a room, at most once a minute.")
 XSG_SETTING("game.autosave_scenes", 0, "1", "0|1", 1, "Also save as each cutscene starts (scene.xsgsave).")
 XSG_SETTING("game.autosave_keep", 0, "3", "1..20", 1, "How many autosaves are kept.")

@@ -227,7 +227,7 @@ void PageSetup() {
     const R r{(ui.W - w) * 0.5f, 190, w, 660};
     Panel(r);
     R in = r.in(48, 44);
-    Text(kTitle, in.x, in.y + 28, c::kText, _("Xenosaga Episode I"));
+    Text(kTitle, in.x, in.y + 28, c::kText, _("Xenosaga Episode I Redux"));
     Language({in.r() - 420, in.y + 4, 420, 48});
     in.top(80);
     in.top(Para(kRow, in.x, in.y, in.w, c::kText2,
@@ -244,7 +244,7 @@ void PageSetup() {
     if (!waiting) Para(kRow, box.x + 90, box.y + 76, box.w - 110, c::kText2, g_set.detail.c_str(), 3);
     static std::string told;   // the screen as it opens, and the disc's state each time it changes
     if (AloudOn() && !waiting && told != g_set.status + g_set.detail) {
-        AloudPage(AloudJoin({told.empty() ? _("Xenosaga Episode I") : "",
+        AloudPage(AloudJoin({told.empty() ? _("Xenosaga Episode I Redux") : "",
                              told.empty() ? _(kIntro) : "",
                              g_set.status, g_set.detail}));
         told = g_set.status + g_set.detail;

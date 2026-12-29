@@ -236,10 +236,10 @@ static void saves_env(void)
     if (SHGetKnownFolderPath(&saved_games, 0x8000 /* KF_FLAG_CREATE */, NULL, &w) == S_OK && w &&
         wcslen(w) + 32 < 4 * MAX_PATH) {
         wcscpy(v, w);
-        wcscat(v, L"/Xenosaga Episode I");
+        wcscat(v, L"/Xenosaga Episode I Redux");
         set_value(L"XSG_WIN_SAVES", v);
     } else
-        set_from(L"XSG_WIN_SAVES", L"USERPROFILE", L"/Saved Games/Xenosaga Episode I");   /* as pm_save.c */
+        set_from(L"XSG_WIN_SAVES", L"USERPROFILE", L"/Saved Games/Xenosaga Episode I Redux");   /* as pm_save.c */
     CoTaskMemFree(w);
 }
 

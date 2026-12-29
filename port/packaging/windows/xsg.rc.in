@@ -18,12 +18,12 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Xenosaga Episode I PC port (unofficial)"
+            VALUE "CompanyName", "Xenosaga Episode I Redux (unofficial)"
             VALUE "FileDescription", "@XSG_RC_DESCRIPTION@"
             VALUE "FileVersion", "@XSG_RC_VERSION_STRING@"
             VALUE "InternalName", "@XSG_RC_NAME@"
             VALUE "OriginalFilename", "@XSG_RC_NAME@.exe"
-            VALUE "ProductName", "Xenosaga Episode I PC port"
+            VALUE "ProductName", "Xenosaga Episode I Redux"
             VALUE "ProductVersion", "@XSG_RC_VERSION_STRING@"
             VALUE "Comments", "Built from your own copy of the game; for your own use only."
         END

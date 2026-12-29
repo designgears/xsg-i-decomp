@@ -75,7 +75,7 @@ cat > "$out/SOURCES.txt" <<EOF
 Where the source code of what is in this package is
 ===================================================
 
-The game and its renderer (GPL-3.0): https://github.com/designgears/xenosaga-pc${commit:+ at commit $commit}
+The game and its renderer (GPL-3.0): https://github.com/designgears/xenosaga-redux${commit:+ at commit $commit}
 
 paraLLEl-GS (LGPL-3.0-or-later), in gpu/xsg-gpu: https://github.com/Arntzen-Software/parallel-gs at the commit
   port/gpu/CMakeLists.txt pins (XSG_PGS_COMMIT).  All changes to it are the patches in port/gpu/CMakeLists.txt

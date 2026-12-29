@@ -351,7 +351,7 @@ static int report_head(int sig, unsigned long addr, const char *why, int fds[2])
             g_path[0] = 0;
     }
     const int rep[2] = {fds[1], -1}, both[2] = {fds[0], fds[1]};
-    putf(rep, "Xenosaga Episode I, PC port: crash report\n\n");
+    putf(rep, "Xenosaga Episode I Redux: crash report\n\n");
     /* the first line as it always was (tools look for it), then in words */
     if (why)
         putf(both, "[fatal] the game stopped (frame %u, overlay %d): %s\n", xsg_frame, xsg_active_overlay, why);

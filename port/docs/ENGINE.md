@@ -258,8 +258,8 @@ fights do not play the same twice.
   and shoulders clean at the edge, subtitles untouched.
 - **Color grading** (`color_grade`, 0..100, off by default; `eg_post.comp GRADE`): the last step on the scene before the interface, in place
   on the 16-bit picture: a soft S-curve on each channel, more color where there is little (vibrance), lights a little warmer and shadows
-  cooler; black stays black and white white. It changes the original's colours, so it is a setting only (Remastered has it at 50).
-- **Surface detail** (`surface_detail`, 0..100, off by default, Remastered 60; `eg_detail.frag`, first in the light's hook, before the
+  cooler; black stays black and white white. It changes the original's colours, so it is a setting only (Redux has it at 50).
+- **Surface detail** (`surface_detail`, 0..100, off by default, Redux 60; `eg_detail.frag`, first in the light's hook, before the
   reflections and the occlusion): a height read from each pixel's own texture (the side targets' base, its colour before any light), as
   relief. Grooves: where it is darker than the mean at 2 and 4 pixels round it, the picture darkens, by up to four fifths at 100. Relief: the
   side targets' normal is tilted by the height's slope (Sobel over every other pixel of 5 x 5, slopes under 0.004 a pixel left out so the
@@ -278,16 +278,16 @@ fights do not play the same twice.
   faces unchanged. No block in the Elsa's bridge or the hangar is named metal; the Kukai Foundation's garage (cf2240) has the bike, a
   spare tyre (`car_fro_metal_black2`, rubber that takes the shine too), the catwalk and the engine's cover: their ridges catch it. Stronger than 2.5 times
   the relief now taken, the moulding in the Dock Colony bands in steps.
-- **Wall and floor relief** (`relief`, 0..100, off by default, Remastered 50; `eg_detail.frag`, with the surface detail): rooms only. The line of sight is
+- **Wall and floor relief** (`relief`, 0..100, off by default, Redux 50; `eg_detail.frag`, with the surface detail): rooms only. The line of sight is
   followed below the surface to where it meets the height read from the texture, at most 4 cm deep, and the pixel shows what lies there.
-- **Character lighting, material shine** (`character_light`, `character_shine`, off by default, Remastered 80 and 60; `eg_figure.*`; RENDER2_LIGHT.md L13): the
+- **Character lighting, material shine** (`character_light`, `character_shine`, off by default, Redux 80 and 60; `eg_figure.*`; RENDER2_LIGHT.md L13): the
   game's strongest light on a figure comes from where its shadow falls from. Figures shade themselves and each other; hair, metal and leather, by their names, shine.
-- **Light from effects** (`effect_light`, off by default, Remastered 60; `eg_effect.*`; L14): up to eight lights gathered from what the game adds onto the picture.
-- **Light beams and dust** (`light_beams`, off by default, Remastered 60; `eg_beam.*`, `eg_dust.*`, `eg_paint.cpp AirRound`; L15): the last in the light's hook.
-- **Background blur** (`distance_blur`, off by default, Remastered 50; `eg_post.comp BLUR` in play, never in cutscenes, which have the depth of field): from twice the
+- **Light from effects** (`effect_light`, off by default, Redux 60; `eg_effect.*`; L14): up to eight lights gathered from what the game adds onto the picture.
+- **Light beams and dust** (`light_beams`, off by default, Redux 60; `eg_beam.*`, `eg_dust.*`, `eg_paint.cpp AirRound`; L15): the last in the light's hook.
+- **Background blur** (`distance_blur`, off by default, Redux 50; `eg_post.comp BLUR` in play, never in cutscenes, which have the depth of field): from twice the
   focus's distance on (the figure nearest the picture's middle, 1.5 to 12 m, eased; at least 5 m) it grows to five times that, at most 0.5 % of the picture's
   height at 100. Figures there take two fifths of it, so that they are still known; what is near never bleeds into what is far.
-- **Distance haze** (`haze`, 0..100, off by default, Remastered 40; `eg_haze_mean.comp`, `eg_haze.frag`, last in the light's hook, so before
+- **Distance haze** (`haze`, 0..100, off by default, Redux 40; `eg_haze_mean.comp`, `eg_haze.frag`, last in the light's hook, so before
   what is seen through): the picture is made small (64 x 36), and one group takes its mean colour, the farther a pixel the more it counts
   (the sky a little), with a third of the colour taken out, and the picture's own depth: from halfway between its nearest and its mean to
   its farthest. Both are eased from picture to picture (6 % a picture). What lies in that range gives way to the colour, by a smooth curve, at
@@ -345,10 +345,10 @@ of `eg_picture.comp`. Fine (`eg_fine.comp`, in the manner of SMAA 1x, written an
 local contrast, walks each edge up to 32 pixels both ways to its ends, reads from the crossing edges there whether it is an L, a U or a Z, and
 blends each pixel with its neighbour by the area under that line; where a pixel would take from both sides (a line one pixel thin), it takes
 from one only, so thin dark outlines stay. It smooths long shallow steps (the arch in cf2560) that Fast leaves. 0.07 ms at 1920 x 1080 on the
-RTX 5090. High and Ultra use Fine, Standard and Steam Deck Fast, Remastered Temporal.
+RTX 5090. High and Ultra use Fine, Standard and Steam Deck Fast, Redux Temporal.
 Temporal (`eg_taa.h`, `eg_taa.cpp`, `eg_taa.comp`) draws the parts and the side targets a fraction of a pixel aside each picture (Halton 2, 3 in
 8 phases; `taa::Shift` on the target of `DrawPart` and `DrawSides`; prims and the sky are not moved) and lays the picture over a history of its
-own (two RGBA16F images, one read, one written), at the scene's size before it is scaled to the window, so also above 100 % (Remastered at `auto`). Where a pixel was in the last picture comes from the motion target at the nearest pixel of
+own (two RGBA16F images, one read, one written), at the scene's size before it is scaled to the window, so also above 100 % (Redux at `auto`). Where a pixel was in the last picture comes from the motion target at the nearest pixel of
 the 3 x 3 around it where it is known (parts, skinned figures), else from the camera alone: `PixelsToWorld` (`eg_light.cpp`) of this picture
 and the last one, so a step's own picture and the effects are placed by the camera too. The history is read with 5 taps of Catmull-Rom and
 held inside the colours around the pixel (YCoCg, 1.25 standard deviations, within their least and most), so what was placed wrongly (an
@@ -593,7 +593,7 @@ renderer's long vsyncs as many as at 50 % (`.work/shots/scene/amdfight/raphael_a
 not the Deck's speed (eight). The RTX 5090 stays at 200 %, the most there is, so its picture is the same.
 
 **The six of 2026-12-29** (relief, character lighting and shine, light from effects, light beams, background blur; at 200 % of 1280 x 720 on the RTX 5090,
-Remastered without and with them, `.work/tools/pace.py`, whole pictures by the clock): the square 2.01 and 2.43 ms, the fight's field cf9003 2.70 and 2.59 ms.
+Redux without and with them, `.work/tools/pace.py`, whole pictures by the clock): the square 2.01 and 2.43 ms, the fight's field cf9003 2.70 and 2.59 ms.
 Original, Standard and Ultra (its shadows off) on the Elsa's bridge and in the yard: every pixel as in v0.1.51.
 
 **Presets** (Settings > Graphics, `page_system.cpp kLooks`), in the square (cf2560) at `resolution = 100`, the typical picture by the card's timestamps,

@@ -138,8 +138,8 @@ void PageCrash() {
     const bool report = g_cr.c.report[0] != 0;
     const float w = std::min(ui.page.w, 1200.0f);     // as the setup screen: read from the couch too
     const char* intro = g_cr.c.save_kind
-                            ? _("Something went wrong, and Xenosaga Episode I had to stop. What happened since your newest save is lost.")
-                            : _("Something went wrong, and Xenosaga Episode I had to stop.");
+                            ? _("Something went wrong, and Xenosaga Episode I Redux had to stop. What happened since your newest save is lost.")
+                            : _("Something went wrong, and Xenosaga Episode I Redux had to stop.");
     // each well as tall as its text (a path over two lines, a long one on Windows, a larger text size), the panel as tall
     // as they make it; where that is more than the screen has above its hints, the path's middle is left out
     const float tw = w - 96 - 110, text_y = std::round(44 + LineH(kHead) * 0.5f + 10);   // the text under the head, at its size

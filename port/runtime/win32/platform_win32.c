@@ -38,7 +38,7 @@ __attribute__((constructor(101))) static void need_sse41(void)
     if (__get_cpuid(1, &a, &b, &c, &d) && (c & bit_SSE4_1))
         return;
     MessageBoxA(NULL, "This game needs a processor with SSE4.1\n(Intel: Core 2 of 2008 and later, AMD: 2011 and later).",
-                "Xenosaga Episode I", MB_OK | MB_ICONERROR);
+                "Xenosaga Episode I Redux", MB_OK | MB_ICONERROR);
     ExitProcess(1);
 }
 

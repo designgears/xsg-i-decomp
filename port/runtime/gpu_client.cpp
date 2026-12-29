@@ -362,7 +362,7 @@ std::string DefaultBin() {
     const std::string gpu = std::string(buf, std::strrchr(buf, '/')) + "/gpu/";
     /* The Mac app's link to xsg-gpu named as the game (make_mac_app.sh): the Dock and the menu bar name a program
        without a bundle of its own by the path it was started by. */
-    if (access((gpu + "Xenosaga Episode I").c_str(), X_OK) == 0) return gpu + "Xenosaga Episode I";
+    if (access((gpu + "Xenosaga Episode I Redux").c_str(), X_OK) == 0) return gpu + "Xenosaga Episode I Redux";
     return gpu + "xsg-gpu";
 }
 #endif

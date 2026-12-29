@@ -2,7 +2,7 @@
  * The native PC menu: saves.  Replaces the PS2's memory card screen (src/main/file.c), its card and
  * hard disk checks and its 99 numbered slots with ordinary files in an ordinary folder:
  *
- *   Windows  %USERPROFILE%\Saved Games\Xenosaga Episode I        ([game] save_dir overrides both)
+ *   Windows  %USERPROFILE%\Saved Games\Xenosaga Episode I Redux  ([game] save_dir overrides both)
  *   Linux    $XDG_DATA_HOME/xsg/saves  (~/.local/share/xsg/saves)
  *
  *   20261223-231500.xsgsave   a manual save            quick.xsgsave    the quicksave

@@ -72,7 +72,7 @@ rule. Point `-DXSG_GAME_DIR` at the real folder.
 Unpack the zip anywhere and start `xsg.exe`.
 
 * Default locations: settings in `%APPDATA%\xsg\settings.ini`, mods in `%APPDATA%\xsg\mods` (and `mods\`
-  beside `xsg.exe`), the PC saves in `Xenosaga Episode I` in the user's Saved Games folder (`[game] save_dir`),
+  beside `xsg.exe`), the PC saves in `Xenosaga Episode I Redux` in the user's Saved Games folder (`[game] save_dir`),
   the memory card in `%LOCALAPPDATA%\xsg\mc0`, the pipeline cache, the
   engine's surfaces, the art and the enemy book's sheets (`book\`) in `%LOCALAPPDATA%\xsg\cache`,
   screenshots and photo-mode pictures in `xsg` in the user's Pictures folder (`[game] screenshot_dir`): the one
@@ -207,10 +207,10 @@ bytes past the copy. On Linux that lands in frame padding; MinGW's frame keeps t
 there, so `MAP_updateUnit` crashed when MC_KOU01 loaded. The struct is padded under `PORT_HOST`
 only; the PS2 build is untouched. 19 other `UnduParamInit` callers have not been audited.
 
-## Packaging (phase 2): `Xenosaga_Episode_I-Windows.zip`
+## Packaging (phase 2): `Xenosaga_Episode_I_Redux-Windows.zip`
 
 `port/packaging/make_windows_zip.sh --build` configures and builds `port/build-win32-pkg` with
-`-DXSG_PACKAGED=ON`, then packs `<repo>/Xenosaga_Episode_I-Windows.zip` (about 7 MB). See
+`-DXSG_PACKAGED=ON`, then packs `<repo>/Xenosaga_Episode_I_Redux-Windows.zip` (about 7 MB). See
 [PACKAGING.md](PACKAGING.md#windows-zip). `XSG_PACKAGED` compiles no source-tree or build-tree path
 into the binaries:
 

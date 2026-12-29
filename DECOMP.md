@@ -1,14 +1,14 @@
 # The decompilation
 
-[![Code](https://bytematch.dev/designgears/xenosaga-pc.svg?label=Code&measure=matched_code_percent)](https://bytematch.dev/designgears/xenosaga-pc)
-[![Data](https://bytematch.dev/designgears/xenosaga-pc.svg?label=Data&measure=matched_data_percent)](https://bytematch.dev/designgears/xenosaga-pc)
-[![Functions](https://bytematch.dev/designgears/xenosaga-pc.svg?label=Functions&measure=matched_functions)](https://bytematch.dev/designgears/xenosaga-pc)
+[![Code](https://bytematch.dev/designgears/xenosaga-redux.svg?label=Code&measure=matched_code_percent)](https://bytematch.dev/designgears/xenosaga-redux)
+[![Data](https://bytematch.dev/designgears/xenosaga-redux.svg?label=Data&measure=matched_data_percent)](https://bytematch.dev/designgears/xenosaga-redux)
+[![Functions](https://bytematch.dev/designgears/xenosaga-redux.svg?label=Functions&measure=matched_functions)](https://bytematch.dev/designgears/xenosaga-redux)
 
 The PC game is built on a complete decompilation of **Xenosaga Episode I: Der Wille zur Macht** for the PlayStation 2: C
 source that rebuilt the original program files byte for byte. The Sony SDK and public libraries were left out of it.
 
 The code on this branch has since been changed for the PC and is not kept matching. The version that matches, with the
-steps below, is the [`decomp-work`](https://github.com/designgears/xenosaga-pc/tree/decomp-work) branch; the numbers here
+steps below, is the [`decomp-work`](https://github.com/designgears/xenosaga-redux/tree/decomp-work) branch; the numbers here
 are from it.
 
 ## Progress
@@ -27,7 +27,7 @@ Recovered 7,645 of 7,645 in-scope game function(s) (100.000%).
   contract, independently reviewed: config/units and config/vu-build.json are not tracked.
 <!-- coverage-report:end -->
 
-Progress is tracked on [ByteMatch](https://bytematch.dev/designgears/xenosaga-pc) from the objdiff report (badges above).
+Progress is tracked on [ByteMatch](https://bytematch.dev/designgears/xenosaga-redux) from the objdiff report (badges above).
 The counts below are source-level: functions whose C (or accepted asm) is in the tree.
 
 | Version | Target | Functions | Progress |
@@ -41,7 +41,7 @@ The counts below are source-level: functions whose C (or accepted asm) is in the
 | NTSC-U | `SSD.IRX` | 442 / 442 | 100.000% |
 | NTSC-U | `RSSD.IRX` | 53 / 53 | 100.000% |
 
-Full per-unit progress and history: [bytematch.dev/designgears/xenosaga-pc](https://bytematch.dev/designgears/xenosaga-pc)
+Full per-unit progress and history: [bytematch.dev/designgears/xenosaga-redux](https://bytematch.dev/designgears/xenosaga-redux)
 
 ## Building the PlayStation 2 files
 

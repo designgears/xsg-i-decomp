@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Package the PC port as one AppImage: Xenosaga_Episode_I-x86_64.AppImage.
+# Package the PC port as one AppImage: Xenosaga_Episode_I_Redux-x86_64.AppImage.
 # See port/docs/PACKAGING.md.
 #
 #   port/packaging/make_appimage.sh [--build] [--out FILE] [--keep-appdir] [--game64 beside|only|none]
 #
 #   --build        build port/build first (cmake --build, under the build lock)
-#   --out FILE     output path (default: <repo>/Xenosaga_Episode_I-x86_64.AppImage)
+#   --out FILE     output path (default: <repo>/Xenosaga_Episode_I_Redux-x86_64.AppImage)
 #   --keep-appdir  leave the AppDir in <build>/appimage/AppDir afterwards
 #   --game64 beside  also pack the 64-bit game (<build>/x32/xsg, XSG_X32, X32.md) as usr/bin/xsg64: AppRun
 #                    starts it, and the 32-bit one with XSGPKG_GAME64=0.  The default when <build>/x32/xsg is there
@@ -19,7 +19,7 @@ set -euo pipefail
 
 cat >&2 <<'EOF'
 ==============================================================================
- Xenosaga Episode I PC port -- AppImage packager
+ Xenosaga Episode I Redux -- AppImage packager
 
  The binaries packed here (xsg, xsg-gpu) hold the decompiled code and the
  layout of the game's data, but none of the game's bytes: the game reads its
@@ -32,7 +32,7 @@ EOF
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 build=${XSG_BUILD:-$repo/port/build}
-out=$repo/Xenosaga_Episode_I-x86_64.AppImage
+out=$repo/Xenosaga_Episode_I_Redux-x86_64.AppImage
 keep=0 do_build=0 game64=
 while [ $# -gt 0 ]; do
     case $1 in

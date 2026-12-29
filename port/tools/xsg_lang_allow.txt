@@ -109,7 +109,8 @@ port/runtime/pcmenu/pm_common.c: U-TIC BS
 port/runtime/pcmenu/pm_core.c: the shared block is too small for the menu
 port/runtime/pcmenu/pm_ether.c: ether_tree.h EtherTreeObjectData
 port/runtime/pcmenu/pm_music.c: the music player's snapshot is too small
-port/runtime/pcmenu/pm_save.c: %.480s/Xenosaga Episode I
+port/runtime/pcmenu/pm_save.c: %.480s/Xenosaga Episode I Redux
+port/runtime/pcmenu/pm_save.c:  Redux
 port/runtime/pcmenu/pm_save.c: Ps2PowerSave
 port/runtime/pcmenu/pm_save.c: /Saved Games
 port/runtime/pcmenu/pm_save.c: Sony PS2 Memory Card Format 
@@ -147,12 +148,12 @@ port/runtime/pcmenu/pm_common.c: Spirit-type
 port/runtime/pcmenu/pm_common.c: status ailments
 port/runtime/pcmenu/pm_common.c: status changes
 port/runtime/pcmenu/pm_common.c: Status-type
-port/gpu/once.cpp: Xenosaga Episode I
+port/gpu/once.cpp: Xenosaga Episode I Redux
 port/gpu/pcui/page_system.cpp: Controls
 port/gpu/pcui/page_system.cpp: Key bindings
 port/gpu/pcui/page_system.cpp: Mods
 port/runtime/gpu_stop.cpp: Windows
-port/runtime/gpu_stop.cpp: Xenosaga Episode I
+port/runtime/gpu_stop.cpp: Xenosaga Episode I Redux
 port/gpu/pcui/osk.cpp: Shift
 port/gpu/pcui/osk.cpp: Space
 port/gpu/pcui/help_text.h: an Ether set

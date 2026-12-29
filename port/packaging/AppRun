@@ -1,5 +1,5 @@
 #!/bin/sh
-# AppRun for the Xenosaga Episode I PC port (port/docs/PACKAGING.md).
+# AppRun for Xenosaga Episode I Redux (port/docs/PACKAGING.md).
 #
 # The game (usr/bin/xsg) is a 32-bit i386 program.  It runs through the bundled
 # 32-bit loader with --library-path, so it needs no 32-bit (multilib) libraries

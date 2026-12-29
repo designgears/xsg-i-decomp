@@ -1,6 +1,6 @@
 # Notice
 
-Xenosaga Episode I: the decompilation and the PC port.
+Xenosaga Episode I Redux: the decompilation and the PC port.
 Copyright (C) 2026 designgears
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public

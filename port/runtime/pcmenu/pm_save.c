@@ -736,6 +736,28 @@ static Slot *slot_of(int id)
     return NULL;
 }
 
+/* The folder on Windows was "Xenosaga Episode I" up to v0.1.52: the first start under the new name takes the old one over,
+   saves, texture packs and all.  Where it cannot be renamed (a file in it is open), it stays the one in use until it can. */
+static void from_old_name(char *dir)
+{
+    static const char added[] = " Redux";
+    const size_t n = strlen(dir), k = sizeof added - 1;
+    char old[PM_SAVE_DIR];
+    for (char *c = dir; *c; ++c)
+        if (*c == '\\')
+            *c = '/';
+    if (n <= k || n >= sizeof old || strcmp(dir + n - k, added) || fs_is(dir, 1))
+        return;
+    memcpy(old, dir, n + 1);
+    old[n - k] = 0;
+    if (!fs_is(old, 1))
+        return;
+    if (fs_move(old, dir) == 0)
+        xsg_logf("[save] folder renamed: %s -> %s\n", old, dir);
+    else
+        memcpy(dir, old, n - k + 1);
+}
+
 static void default_dir(char *out, size_t size)
 {
 #ifdef _WIN32
@@ -759,14 +781,16 @@ static void default_dir(char *out, size_t size)
         narrow(base, sizeof base, home ? home : L".");
         strncat(base, "/Saved Games", sizeof base - strlen(base) - 1);
     }
-    snprintf(out, size, "%.480s/Xenosaga Episode I", base);
+    snprintf(out, size, "%.480s/Xenosaga Episode I Redux", base);
+    from_old_name(out);
 #else
     /* XSG_WIN_SAVES: the 64-bit game on Windows, whose runtime is this Linux code, gets the folder
        above from its host (port/x32/host/host_win_core.c) */
     const char *w = getenv("XSG_WIN_SAVES"), *x = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
-    if (w && *w)
+    if (w && *w) {
         snprintf(out, size, "%.500s", w);
-    else if (x && *x)
+        from_old_name(out);
+    } else if (x && *x)
         snprintf(out, size, "%s/xsg/saves", x);
     else
         snprintf(out, size, "%s/.local/share/xsg/saves", h && *h ? h : ".");

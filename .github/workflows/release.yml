@@ -54,11 +54,11 @@ jobs:
       - name: Package
         run: |
           XSG_BUILD=$PWD/port/build XSG_GAME_DIR=/nonexistent \
-            port/packaging/make_appimage.sh --out "$PWD/Xenosaga_Episode_I-x86_64.AppImage"
+            port/packaging/make_appimage.sh --out "$PWD/Xenosaga_Episode_I_Redux-x86_64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: appimage
-          path: Xenosaga_Episode_I-x86_64.AppImage
+          path: Xenosaga_Episode_I_Redux-x86_64.AppImage
           if-no-files-found: error
 
   windows:
@@ -98,11 +98,11 @@ jobs:
       - name: Package
         run: |
           XSG_WIN_BUILD=$PWD/port/build-win32-pkg XSG_GAME_DIR=/nonexistent port/packaging/make_windows_zip.sh \
-            --game64 port/build-win64/xsg64.exe --out "$PWD/Xenosaga_Episode_I-windows.zip"
+            --game64 port/build-win64/xsg64.exe --out "$PWD/Xenosaga_Episode_I_Redux-windows.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-zip
-          path: Xenosaga_Episode_I-windows.zip
+          path: Xenosaga_Episode_I_Redux-windows.zip
           if-no-files-found: error
       - name: Debug symbols (the unstripped binaries under the zip's names, for addr2line on crash/hang logs)
         run: |
@@ -189,12 +189,12 @@ jobs:
       - name: Link the game, make the app and its disk image
         run: |
           port/x32/link_mac.sh mac-game
-          port/packaging/make_mac_app.sh mac-game/xsg port/build-mac mac-game/licenses "$PWD/Xenosaga Episode I.app"
-          mv "Xenosaga Episode I.dmg" Xenosaga_Episode_I-macos.dmg
+          port/packaging/make_mac_app.sh mac-game/xsg port/build-mac mac-game/licenses "$PWD/Xenosaga Episode I Redux.app"
+          mv "Xenosaga Episode I Redux.dmg" Xenosaga_Episode_I_Redux-macos.dmg
       - uses: actions/upload-artifact@v4
         with:
           name: macos-dmg
-          path: Xenosaga_Episode_I-macos.dmg
+          path: Xenosaga_Episode_I_Redux-macos.dmg
           if-no-files-found: error
 
   release:
@@ -215,20 +215,20 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cat > notes.md <<'EOF'
-          Xenosaga Episode I PC port.
+          Xenosaga Episode I Redux.
 
           **You need your own copy of the game** (PlayStation 2, North American release, SLUS-20469) made
           into a disc image: an `.iso` or a `.chd` file. These downloads hold no game data; the game reads
           everything from your image. Put the image in the same folder as the game and it starts by itself;
           otherwise a setup screen asks for it once.
 
-          - **Linux:** `Xenosaga_Episode_I-x86_64.AppImage`. Make it executable (`chmod +x`, or the
+          - **Linux:** `Xenosaga_Episode_I_Redux-x86_64.AppImage`. Make it executable (`chmod +x`, or the
             file's Properties in a file manager) and run it. Saves go to `~/.local/share/xsg/saves`, settings
             to `~/.config/xsg/settings.ini`, mods to `~/.local/share/xsg/mods`, crash reports to
             `~/.local/share/xsg/crashes`. A newer AppImage in place of this one keeps them all.
-          - **Windows:** `Xenosaga_Episode_I-windows.zip`. Unzip it and run `xsg.exe`; its README.txt has
+          - **Windows:** `Xenosaga_Episode_I_Redux-windows.zip`. Unzip it and run `xsg.exe`; its README.txt has
             the controls and where saves, settings and crash reports are.
-          - **macOS** (Apple silicon, macOS 14.4 or later): `Xenosaga_Episode_I-macos.dmg`. Open it and drag
+          - **macOS** (Apple silicon, macOS 14.4 or later): `Xenosaga_Episode_I_Redux-macos.dmg`. Open it and drag
             the app to Applications. It is not signed by an Apple developer, so the first start is refused:
             open System Settings > Privacy & Security, click Open Anyway and confirm. Put the disc image in
             Applications beside the app, or choose it on the setup screen. Saves and settings go to
@@ -240,5 +240,5 @@ jobs:
           every key.
           EOF
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notes.md \
-            dist/Xenosaga_Episode_I-x86_64.AppImage dist/Xenosaga_Episode_I-windows.zip \
-            dist/xsg-windows-symbols.zip dist/Xenosaga_Episode_I-macos.dmg
+            dist/Xenosaga_Episode_I_Redux-x86_64.AppImage dist/Xenosaga_Episode_I_Redux-windows.zip \
+            dist/xsg-windows-symbols.zip dist/Xenosaga_Episode_I_Redux-macos.dmg

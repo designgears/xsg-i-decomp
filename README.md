@@ -1,6 +1,6 @@
-# Xenosaga Episode I for PC
+# Xenosaga Episode I Redux
 
-[Website](https://designgears.github.io/xenosaga-pc/) · [Download](https://github.com/designgears/xenosaga-pc/releases/latest) · [Report a problem](https://github.com/designgears/xenosaga-pc/issues)
+[Website](https://designgears.github.io/xenosaga-redux/) · [Download](https://github.com/designgears/xenosaga-redux/releases/latest) · [Report a problem](https://github.com/designgears/xenosaga-redux/issues)
 
 ![Shion fires her cannon at a large robot, in the new graphics engine](docs/media/hero-1.webp)
 
@@ -15,13 +15,13 @@ disc, the North American release (SLUS-20469).
 
 ## Playing it
 
-1. Download the package for your system from the [latest release](https://github.com/designgears/xenosaga-pc/releases/latest).
+1. Download the package for your system from the [latest release](https://github.com/designgears/xenosaga-redux/releases/latest).
 
    | System | File | What to do | Needs |
    | --- | --- | --- | --- |
-   | Linux | `Xenosaga_Episode_I-x86_64.AppImage` | make it executable and run it | 64-bit, Vulkan 1.1 |
-   | Windows | `Xenosaga_Episode_I-windows.zip` | unzip it and run `xsg.exe` | Windows 10 or 11, 64-bit, Vulkan 1.1 |
-   | macOS | `Xenosaga_Episode_I-macos.dmg` | drag the app to Applications | Apple silicon, macOS 14.4 or later |
+   | Linux | `Xenosaga_Episode_I_Redux-x86_64.AppImage` | make it executable and run it | 64-bit, Vulkan 1.1 |
+   | Windows | `Xenosaga_Episode_I_Redux-windows.zip` | unzip it and run `xsg.exe` | Windows 10 or 11, 64-bit, Vulkan 1.1 |
+   | macOS | `Xenosaga_Episode_I_Redux-macos.dmg` | drag the app to Applications | Apple silicon, macOS 14.4 or later |
 
    The Mac app is not signed by an Apple developer, so its first start needs System Settings > Privacy & Security >
    Open Anyway. There is no version for Intel Macs.
@@ -40,7 +40,7 @@ The story, the rules and the numbers are the disc's own, and the original pictur
 | <img src="docs/media/crop-city-ps2.webp" width="420" alt="Shion in the city as the PlayStation 2 drew it, a 100% crop"> | <img src="docs/media/crop-city-new.webp" width="420" alt="The same crop in the new graphics engine"> |
 | <img src="docs/media/crop-shuttle-ps2.webp" width="420" alt="Shion in a shuttle's doorway as the PlayStation 2 drew it, a 100% crop"> | <img src="docs/media/crop-shuttle-new.webp" width="420" alt="The same crop in the new graphics engine"> |
 
-100% crops of a 2560 × 1920 picture, the new one at the Remastered preset.
+100% crops of a 2560 × 1920 picture, the new one at the Redux preset.
 
 - **Picture:** wide screens up to 24:9, frame rates up to your display's, higher resolutions, sharper textures and skies,
   and a photo mode. The new graphics engine (a preview) adds shadows that fall the way each place is lit,
@@ -83,8 +83,8 @@ No game files are needed to build. On Linux:
 # Arch, with the multilib repository switched on
 sudo pacman -S --needed base-devel git cmake ninja python lib32-glibc lib32-gcc-libs sdl3 shaderc vulkan-headers curl clang lld llvm
 
-git clone https://github.com/designgears/xenosaga-pc
-cd xenosaga-pc
+git clone https://github.com/designgears/xenosaga-redux
+cd xenosaga-redux
 cmake -S port -B port/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build port/build
 port/build/xsg

@@ -41,7 +41,7 @@ extern char** environ;
 namespace xsggpu {
 namespace {
 
-const char kTitle[] = "Xenosaga Episode I";
+const char kTitle[] = "Xenosaga Episode I Redux";
 
 /* Lines of about 80 letters, broken at spaces: SDL's box on X11 breaks none and grew wider than a Steam Deck's screen */
 std::string Wrap(const std::string& s) {

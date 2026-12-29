@@ -15,7 +15,7 @@ void Start();
 namespace pcui {
 /* A graphics preset by its value (page_system.cpp). */
 void ApplyLook(const char* value);
-/* A file that says Remastered in every key it has, written before the preset had all of today's: it gets the others.  true: it did */
+/* A file that says Redux in every key it has, written before the preset had all of today's: it gets the others.  true: it did */
 bool FillLook();
 /* The Graphics preset row's name of the settings as they are ("Standard"), or nullptr when they are no preset's. */
 const char* LookName();

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Package the Windows build of the PC port as one zip: Xenosaga_Episode_I-Windows.zip.
+# Package the Windows build of the PC port as one zip: Xenosaga_Episode_I_Redux-Windows.zip.
 # See port/docs/PACKAGING.md and port/docs/WINDOWS.md.
 #
 #   port/packaging/make_windows_zip.sh [--build] [--out FILE] [--keep-dir] [--game64 EXE]
 #
 #   --build     configure + build the packaged tree first (XSG_PACKAGED=ON: no source-tree
 #               paths compiled in), under the build lock
-#   --out FILE  output path (default: <repo>/Xenosaga_Episode_I-Windows.zip)
-#   --keep-dir  leave the staging folder in <build>/zip/Xenosaga_Episode_I afterwards
+#   --out FILE  output path (default: <repo>/Xenosaga_Episode_I_Redux-Windows.zip)
+#   --keep-dir  leave the staging folder in <build>/zip/Xenosaga_Episode_I_Redux afterwards
 #   --game64 EXE  pack the 64-bit game (port/x32/build_x32.py --target x86_64-w64-windows-gnu) as
 #               xsg.exe, the one a player starts, and the 32-bit one beside it as xsg32.exe (with its
 #               xsg.dll), both with the same gpu\ and share\ (port/docs/X32.md)
@@ -18,7 +18,7 @@ set -euo pipefail
 
 cat >&2 <<'EOF'
 ==============================================================================
- Xenosaga Episode I PC port -- Windows zip packager
+ Xenosaga Episode I Redux -- Windows zip packager
 
  The binaries packed here (xsg.exe/xsg.dll, xsg-gpu.exe) hold the decompiled
  code and the layout of the game's data, but none of the game's bytes: the game
@@ -31,7 +31,7 @@ EOF
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 build=${XSG_WIN_BUILD:-$repo/port/build-win32-pkg}
-out=$repo/Xenosaga_Episode_I-Windows.zip
+out=$repo/Xenosaga_Episode_I_Redux-Windows.zip
 keep=0 do_build=0 game64=
 while [ $# -gt 0 ]; do
     case $1 in
@@ -70,7 +70,7 @@ grep -q 'XSG_PACKAGED:BOOL=ON' "$build/CMakeCache.txt" 2>/dev/null ||
     echo "warning: $build was not configured with -DXSG_PACKAGED=ON (source-tree paths are compiled in)" >&2
 
 work=$build/zip    # (beside its build: two checkouts may package at once)
-stage=$work/Xenosaga_Episode_I
+stage=$work/Xenosaga_Episode_I_Redux
 rm -rf "$stage"
 mkdir -p "$stage/gpu" "$stage/share/xsg"
 
@@ -149,8 +149,8 @@ for f in "$stage"/gpu/*.exe "$stage"/gpu/*.dll; do "$P64-strip" --strip-debug "$
 after=$(du -sb "$stage" | cut -f1)
 
 cat > "$stage/README.txt" <<'EOF'
-Xenosaga Episode I -- PC port (Windows)
-=======================================
+Xenosaga Episode I Redux for Windows
+====================================
 
 What you need
   - Your own copy of Xenosaga Episode I for the PlayStation 2, North American
@@ -177,7 +177,7 @@ Controls
   Settings > Controls shows every key and lets you change them.
 
 Where your things are
-  Saves         Saved Games\Xenosaga Episode I  (in your user folder)
+  Saves         Saved Games\Xenosaga Episode I Redux  (in your user folder)
   Settings      %APPDATA%\xsg\settings.ini
   Screenshots   Pictures\xsg
   Shader cache  %LOCALAPPDATA%\xsg\cache  (safe to delete)
@@ -240,6 +240,6 @@ bad=$(find "$stage" -path "$stage/uncensored/3039C_un.pss" -prune -o \( -type f 
 echo >&2
 echo "staging: $(numfmt --to=iec "$before") with debug info, $(numfmt --to=iec "$after") stripped" >&2
 rm -f "$out"
-(cd "$work" && zip -q -9 -r "$out" Xenosaga_Episode_I)
+(cd "$work" && zip -q -9 -r "$out" Xenosaga_Episode_I_Redux)
 [ "$keep" = 1 ] || rm -rf "$stage"
 echo "$out: $(du -h "$out" | cut -f1)" >&2

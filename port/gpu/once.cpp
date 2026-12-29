@@ -43,8 +43,8 @@ bool Take(const std::string& settings, bool quiet, volatile uint32_t* ready) {
     __atomic_store_n(ready, XSG_GPU_READY_TELLS, __ATOMIC_RELEASE);   // (the game waits for this process's end, not for its 20 seconds)
     if (const char* b = SDL_GetBasePath(); b && *b) xsg_lang_set_base(b);
     xsg_lang_poll();   // ([display] language: the settings are read by now)
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Xenosaga Episode I",
-                             _("Xenosaga Episode I is already running. Switch to its window to go on playing."), nullptr);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Xenosaga Episode I Redux",
+                             _("Xenosaga Episode I Redux is already running. Switch to its window to go on playing."), nullptr);
     return false;
 }
 

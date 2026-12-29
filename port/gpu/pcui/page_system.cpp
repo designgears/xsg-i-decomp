@@ -318,7 +318,7 @@ const Look_ kLooks[] = {
                {"renderer.character_light", "0"}, {"renderer.character_shine", "0"}, {"renderer.relief", "0"}, {"renderer.effect_light", "0"}, {"renderer.light_beams", "0"}, {"renderer.distance_blur", "0"}}},
     /* Before Ultra: Ultra's keys and the additions that change the game's look (glow, bounce light, sharpening, rim light) */
     /* every effect on, the shadows and the occlusion deeper than Ultra's */
-    {"remastered", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "75"},
+    {"redux", {{"renderer.engine", "new"}, {"renderer.resolution", "auto"}, {"renderer.native_scale", "auto"}, {"display.widescreen", "auto"}, {"renderer.shadows", "75"},
                     {"renderer.ao", "65"}, {"renderer.textures", "enhanced"}, {"renderer.sky", "enhanced"}, {"display.crt", "off"}, {"renderer.soft_particles", "1"},
                     {"renderer.antialiasing", "3"}, {"renderer.light_quality", "full"}, {"renderer.texture_filter", "smooth"}, {"renderer.glow", "35"},
                     {"renderer.bounce_light", "40"}, {"renderer.sharpen", "40"}, {"renderer.rim_light", "50"},
@@ -337,7 +337,7 @@ const Opt kLookRows[] = {
     {"pc", N_("Standard"), N_("The game's own look, sharp and in widescreen.")},
     {"plus", N_("High"), N_("Adds dynamic shadows and finer edge smoothing.")},
     {"ultra", N_("Ultra"), N_("For strong graphics cards: dynamic shadows, ambient occlusion, sharper textures, the enhanced sky, soft effects and finer edge smoothing.")},
-    {"remastered", N_("Remastered"), N_("Everything on, past Ultra: characters lit by the room, light beams, spells that light what is near, relief, glow, reflections and depth of field.")},
+    {"redux", N_("Redux"), N_("Everything on, past Ultra: characters lit by the room, light beams, spells that light what is near, relief, glow, reflections and depth of field.")},
     {"ps2", N_("Original"), N_("Exactly the image the PS2 produced, in 4:3.")},
     {"tv", N_("Original with CRT filter"), N_("The same, as seen on a tube television.")},
     {"deck", N_("Steam Deck"), N_("Light on the battery: your display's resolution, the original frame rate, no shadows, occlusion or enhanced textures.")}};
@@ -1664,9 +1664,9 @@ void ApplyLook(const char* value) {
 }
 
 bool FillLook() {
-    /* (Remastered alone: for the others what is new is off, as it is where the file says nothing) */
+    /* (Redux alone: for the others what is new is off, as it is where the file says nothing) */
     for (const Look_& l : kLooks) {
-        if (std::strcmp(l.value, "remastered")) continue;
+        if (std::strcmp(l.value, "redux")) continue;
         int there = 0, missing = 0;
         for (auto& kv : l.kv) {
             if (!kv[0]) continue;

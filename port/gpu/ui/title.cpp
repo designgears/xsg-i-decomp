@@ -7,6 +7,7 @@
  *   drawn wider, so that they reach the window's edges with no seam while the logo keeps its size and place.
  * - The US disc's copyright lines are too small to come out of the upscaler readable: on that picture (known by its checksum) they are painted
  *   out with the ground and set in type at their place.  Any other picture keeps its own.
+ * - Under the end of the logo stands this version's own mark, REDUX (port/assets/title, drawn for it), and a light runs over it now and then.
  * Over it: the dust the PS2's title blows outwards (title.c particle_reset), the menu, and the version. */
 #include "hud.h"
 
@@ -21,10 +22,16 @@
 #include "art.h"
 #include "gpu_ipc.h"
 
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_PNG
+#include "stb_image.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <future>
 #include <string>
 #include <vector>
@@ -268,6 +275,71 @@ void Lines() {
     Text(kBody, cx, a.y + 406 * k, ink, "\xc2\xa9 2001 NAMCO LTD., ALL RIGHTS RESERVED", kC);
 }
 
+/* ------------------------------------------------------------- the mark */
+constexpr float kMarkX = 172, kMarkY = 450, kMarkW = 350, kMarkH = 167.4f;   // from the logo's middle and top, 1080 lines high
+
+/* One of its pictures, halved until it is at most twice as wide as `want` pixels: the menus' textures have no smaller copies */
+ImTextureID MarkPicture(const char* file, float want) {
+    int w = 0, h = 0, n = 0;
+    unsigned char* raw = stbi_load(AssetPath(file).c_str(), &w, &h, &n, 4);
+    if (!raw) {
+        std::fprintf(stderr, "[title] %s cannot be read: %s\n", file, stbi_failure_reason());
+        return 0;
+    }
+    std::vector<uint8_t> px(raw, raw + size_t(w) * size_t(h) * 4);
+    stbi_image_free(raw);
+    for (; w % 2 == 0 && h % 2 == 0 && float(w) > want * 2; w /= 2, h /= 2)
+        for (int y = 0; y < h / 2; ++y)
+            for (int x = 0; x < w / 2; ++x) {
+                const uint8_t* a = &px[(size_t(y) * 2 * size_t(w) + size_t(x) * 2) * 4];
+                const uint8_t* q[4] = {a, a + 4, a + size_t(w) * 4, a + size_t(w) * 4 + 4};
+                int alpha = 0, c[3] = {};
+                for (const uint8_t* e : q) {
+                    alpha += e[3];
+                    for (int k = 0; k < 3; ++k) c[k] += e[k] * e[3];
+                }
+                uint8_t* to = &px[(size_t(y) * size_t(w / 2) + size_t(x)) * 4];   // behind what is still to be read
+                for (int k = 0; k < 3; ++k) to[k] = uint8_t(alpha ? c[k] / alpha : 255);
+                to[3] = uint8_t(alpha / 4);
+            }
+    std::vector<uint32_t> out(size_t(w) * size_t(h));
+    std::memcpy(out.data(), px.data(), out.size() * 4);
+    return ImTextureID(xsgmenu::RenderTexture(0, out.data(), uint32_t(w), uint32_t(h)));
+}
+
+void Mark() {
+    static ImTextureID mark, light;
+    static float made = 0;
+    const ImVec2 a = InPicture(0, 0), b = InPicture(kW * 16, kH * 16);
+    const float k = (b.y - a.y) / 1080, wide = kMarkW * k * ui.s;   // in pixels of the window
+    if (made != wide) {                                              // the first time, and in a window of another size
+        made = wide;
+        for (ImTextureID* t : {&mark, &light})
+            if (*t) xsgmenu::RenderTextureFree(uint64_t(*t));
+        mark = MarkPicture("title/redux.png", wide), light = MarkPicture("title/redux_light.png", wide);
+    }
+    if (!mark) return;
+    const uint64_t key = Key("title mark");
+    const float in = In(key, 0.45f, 0.35f), keep = ui.a;
+    const R r{(a.x + b.x) * 0.5f + (kMarkX + (1 - in) * 36) * k, a.y + kMarkY * k, kMarkW * k, kMarkH * k};
+    ui.a *= in;
+    Image(uint64_t(mark), r);
+    // the light: a band as slanted as the letters, over them every eight seconds
+    const float at = float(std::fmod(Since(key), 8.0)) - 1.0f;
+    if (light && ui.motion && at > 0 && at < 1) {
+        constexpr int kStrips = 180;                      // each as slanted as the letters (0.25 across for 1 down)
+        const float lean = r.h * 0.25f, w = r.w + lean, mid = -0.2f + 1.4f * at;
+        for (int i = 0; i < kStrips; ++i) {
+            const float d = ((float(i) + 0.5f) / kStrips - mid) / 0.07f, glow = std::exp(-d * d);
+            if (glow < 0.01f) continue;
+            const float x0 = r.x + w * float(i) / kStrips, x1 = r.x + w * float(i + 1) / kStrips;
+            const ImVec2 strip[4] = {{x0, r.y}, {x1, r.y}, {x1 - lean, r.b()}, {x0 - lean, r.b()}};
+            ImagePoly(uint64_t(light), strip, 4, r, IM_COL32(255, 255, 255, int(190 * glow)));
+        }
+    }
+    ui.a = keep;
+}
+
 }  // namespace
 
 void TitleTake(uint32_t w, uint32_t h, const void* rgba) {
@@ -323,6 +395,7 @@ void TitleScreen(const HudTitle& m) {
         ui.a = keep;
     }
     if (g.typed && (quick || g.sharp)) Lines();
+    if (quick || g.sharp) Mark();
     Dust();
     Menu(m);
     // what this is: the version, in an ink that reads on the white light and on the blue-grey rim alike (at 4:3 it lies across both)
