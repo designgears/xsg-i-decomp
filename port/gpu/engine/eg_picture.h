@@ -47,7 +47,7 @@ struct Card { uint64_t used = 0, budget = 0, granite = 0; };   /* granite: of us
 Card Memory();
 /* Buffers' images, GENERAL; one that is given back may be taken again by the commands that follow.  Empty when the card has no room
    (told to eg_room.h): the caller goes on without it */
-Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format);
+Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format, bool stored = false);
 void Give(Vulkan::ImageHandle&& img);
 /* The card's memory is full: the targets kept for Take go (eg_room.cpp) */
 void LetGo();

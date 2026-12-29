@@ -32,6 +32,10 @@ void Haze(Vulkan::CommandBuffer& cmd, const SceneState& s);
 /* Surface detail ([renderer] surface_detail): first in the light's hook, grooves, relief and shine out of the textures (eg_detail.frag) */
 void Detail(Vulkan::CommandBuffer& cmd, const SceneState& s);
 
+/* People the game stands over the floor that is drawn, or a little in it, are drawn standing on it (with [renderer] shadows): so many metres lower are
+   the poses to come of an actor */
+float SetDownBy(uint32_t slot);
+
 /* A figure's parts (EgPart::slot: its actor + 1) that hide what is behind them, or (see_through) those blended over what is behind them,
    and not its picture in a polished floor: draw i of the picture is one.  Its box in the world, from its bones as its shadow is fitted;
    false: none of it is drawn.  (For the enemy book, eg_book.cpp) */

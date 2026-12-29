@@ -118,7 +118,7 @@ In slow turns, which are what is seen most, the finished picture with the light 
 - It takes light 0's share (L3) of what it falls on.  In a room, where that share is not known, `shadow_alpha`'s part of the whole.
 - Figures receive none, their own or others', at first: faces.  To be tried later for the shadow of one figure on another's body, never on `face`.
 - Kinds 5 to 10 stay with the game (stage 2), projected as the scene's author wanted, until ours is as good there.
-- Rooms cast nothing (painted already), but doors, lifts and other things that move do.
+- Rooms cast nothing (painted already), but doors, lifts and other things that move do.  [built 2026-12-29 for what is over 6 m long and not flat, and for crates and the like: ENGINE.md "Light"]
 
 
 ## L6. One bounce
@@ -192,4 +192,4 @@ direction round one place there is:
 
 [seen] The catapult (lit from its bright far end), dock, park, restaurant, shuttle, infirmary, the simulator's street, ev1080, fights in cf1090 and cf9014.
 The best single light explains 56 to 89 % in the shuttle's dock, the street and the restaurant, 10 to 30 % on the Elsa's bridge and in the infirmary.
-What it can not do: light that is only in the textures; two lamps of the same strength give the direction between them.
+What it can not do: light that is only in the textures (tried 2026-12-29: reading them as well turned too many rooms on thin evidence; the one room that needs it is told by hand, ENGINE.md "Light"); two lamps of the same strength give the direction between them.

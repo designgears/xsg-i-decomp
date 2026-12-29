@@ -193,7 +193,7 @@ void Smooth(Vulkan::CommandBuffer& cmd, int how, const Vulkan::Image& to, const 
     if (how == 3 && taa::Resolve(cmd, to, from)) return;
     if (how == 3) how = 2;
     if (how != 2) return Run(cmd, g_smooth, to, from, from);
-    auto edges = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM), weights = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM);
+    auto edges = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM, true), weights = Take(from.get_width(), from.get_height(), VK_FORMAT_R8G8B8A8_UNORM, true);
     if (!edges || !weights) {         // (no room on the card: the fast way, which needs nothing of its own)
         Give(std::move(edges)), Give(std::move(weights));
         return Run(cmd, g_smooth, to, from, from);
@@ -326,15 +326,17 @@ bool Unblurred(const Prim& p, PrimVertex* v) {
     return plain;
 }
 
-Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format) {
+Vulkan::ImageHandle Take(uint32_t w, uint32_t h, VkFormat format, bool stored) {
+    stored = stored || w <= g_window.w * uint32_t(std::max(g_enlarge, 1));                                    // (what a filter writes; photo mode's too)
     for (size_t i = 0; i < g_free.size(); ++i) {
         if (g_free[i].img->get_width() != w || g_free[i].img->get_height() != h || g_free[i].img->get_format() != format) continue;
+        if (stored && !(g_free[i].img->get_create_info().usage & VK_IMAGE_USAGE_STORAGE_BIT)) continue;
         auto img = std::move(g_free[i].img);
         g_free.erase(g_free.begin() + long(i));
         return img;
     }
     auto ci = Vulkan::ImageCreateInfo::render_target(w, h, format);
-    ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (w <= g_window.w * uint32_t(std::max(g_enlarge, 1)) ? VK_IMAGE_USAGE_STORAGE_BIT : 0);        // (what a filter writes; photo mode's too)
+    ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (stored ? VK_IMAGE_USAGE_STORAGE_BIT : 0);
     ci.initial_layout = VK_IMAGE_LAYOUT_GENERAL;
     ci.layout = Vulkan::ImageLayout::General;
     ci.misc |= Vulkan::IMAGE_MISC_FORCE_NO_DEDICATED_BIT;     // (as Finish's)
@@ -362,7 +364,7 @@ void Convert(Vulkan::CommandBuffer& cmd, const Vulkan::Image& to, const Vulkan::
     } else {
         Vulkan::ImageHandle clean;
         if (smooth) {
-            if (!same) clean = Take(from.get_width(), from.get_height(), from.get_format());
+            if (!same) clean = Take(from.get_width(), from.get_height(), from.get_format(), true);      // (above 100 % wider than the window: over time is the one that smooths there)
             if (same || clean) Smooth(cmd, smooth, same ? to : *clean, from);     // (no room on the card: not smoothed)
         }
         if (!same) {

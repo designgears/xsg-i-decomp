@@ -1222,6 +1222,17 @@ void Message(uint32_t kind, uint32_t id, const uint8_t* payload, uint32_t len) {
         const size_t at = g_frame.joints.size();
         g_frame.joints.resize(at + size_t(p.p.joints) * 16);
         std::memcpy(g_frame.joints.data() + at, payload + sizeof p.p, size_t(p.p.joints) * 64);
+        if (const float down = p.p.joints ? SetDownBy(p.p.slot) : 0.0f; down != 0) {
+            float world[16];
+            if (Program pr; Known(p.p, &pr) && pr.group < 4 && ToWorld(p.p, g_cams[p.p.camera & 63], world)) {
+                p.down = down;
+                for (int k = 0; k < 3; ++k) {       // (down in the world, as the model has it)
+                    const float* const c = world + 4 * k;
+                    const float by = -down * c[1] / std::max(c[0] * c[0] + c[1] * c[1] + c[2] * c[2], 1e-12f);
+                    for (uint32_t i = 0; i < p.p.joints; ++i) g_frame.joints[at + i * 16 + 12 + size_t(k)] += by;
+                }
+            }
+        }
         p.regs = g_regs, p.source[0] = BufferNamed(s.tex0), p.source[1] = -1;
         if (Program pr; p.source[0] < 0 && Known(p.p, &pr) && (pr.style & kProjected)) p.made = Uploaded(s);
         if (Program pr; Known(p.p, &pr) && pr.variant == 3) {

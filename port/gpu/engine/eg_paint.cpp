@@ -6,18 +6,22 @@
  * stands in its way, is held against how light they are painted.  The better a light explains the paint, the more it counts, and the mean
  * of all is the answer: where one explains it, that one; where the paint fits many (a hall lit from everywhere), next to nothing.
  *
+ * One room has its shadows drawn into the floor's texture, where this does not see them: its light is told by hand (ByHand).
+ *
  * It is done once for each place on a grid of 2.5 m, when a figure first comes near it, on a thread of its own (some 50 ms each).
  */
 #include "eg_paint.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -165,7 +169,7 @@ Told At(const Room& room, V3 x) {
     for (const Cell& c : room.cells) {
         V3 to = x - c.at;
         const float d = Length(to);
-        if (d > kFar || d < 0.05f) continue;
+        if (!(d <= kFar && d >= 0.05f && std::isfinite(c.light * c.area))) continue;
         to = to * (1 / d);
         const float side = Dot(to, c.n);
         if (std::fabs(side) < 0.03f) continue;
@@ -305,7 +309,11 @@ void Work() {
         const V3 to = V3{Metres(key, 40, kGrid), by.y, Metres(key, 0, kGrid)} - by;
         const float away = Length(to);
         const V3 at = away > 0.01f ? by + to * (std::clamp(room->Sees(by, to * (1 / away), away + 0.4f, false) - 0.4f, 0.0f, away) / away) : by;
-        const Told told = At(*room, at);
+        Told told = At(*room, at);
+        if (!std::isfinite(told.x + told.y + told.z)) {
+            if (Talks()) std::fprintf(stderr, "[paint] no number at %.2f %.2f %.2f\n", double(at.x), double(at.y), double(at.z));
+            told = {0, 0, 0};
+        }
         if (Talks()) {
             auto ms = [](auto d) { return std::chrono::duration<double, std::milli>(d).count(); };
             std::fprintf(stderr, "[paint] %zu triangles, ready in %.1f ms, asked in %.1f ms\n", room->tris.size(), ms(ready - from), ms(std::chrono::steady_clock::now() - ready));
@@ -316,16 +324,70 @@ void Work() {
 }
 
 /* What of the room has been seen; the picture's thread only */
-struct Block { uint32_t mesh; float world[16]; uint32_t first, n; int moves; };
-std::map<uint32_t, Block> g_blocks;
+struct Block { uint32_t address, bytes; uint64_t like; float world[16]; uint32_t first, n, flat, flats; int moves; };       /* like: a sum of its vertices */
+std::map<uint32_t, Block> g_blocks;             /* by the mesh's number */
+std::map<uint32_t, uint32_t> g_where;           /* the number of what lies at an address of the game's */
+uint32_t g_map;                                 /* the game's number of the room + 1 */
+/* What lies level, see-through floors too: what people stand on (Ground).  By squares of kSquare metres */
+enum : uint8_t { kGone, kThrough, kWater, kSolid };
+struct Flat { V3 a, b, c; uint8_t kind; };
+std::vector<Flat> g_flats;
+std::unordered_map<uint64_t, std::vector<uint32_t>> g_squares;
+constexpr float kSquare = 2.0f;
+uint64_t Square(int x, int z) { return uint64_t(uint32_t(x)) << 32 | uint32_t(z); }
 std::vector<Tri> g_tris;
 int g_still = -1;                       /* pictures since something new came; -1: the thread has all */
 std::chrono::steady_clock::time_point g_last;   /* ... when it got that */
 
 void Forget() {
-    g_blocks.clear(), g_tris.clear(), g_still = -1;
+    g_blocks.clear(), g_where.clear(), g_tris.clear(), g_flats.clear(), g_squares.clear(), g_still = -1;
     std::lock_guard<std::mutex> l(g_lock);
     g_room.reset(), g_places.clear(), g_asked.clear();
+}
+
+void Leave(const Block& k) {
+    for (uint32_t t = k.first; t < k.first + k.n; ++t) g_tris[t].a = g_tris[t].b = g_tris[t].c = {0, -1e5f, 0};
+    for (uint32_t t = k.flat; t < k.flat + k.flats; ++t) g_flats[t].kind = kGone;
+}
+uint64_t Like(const Mesh& m) {
+    uint64_t h = m.index.size();
+    for (const Vertex& v : m.v)
+        for (int k = 0; k < 3; ++k) {
+            uint32_t p, c;
+            std::memcpy(&p, &v.p[k], 4), std::memcpy(&c, &v.c[k], 4);
+            h = (h ^ (uint64_t(p) << 32 | c)) * 0x9e3779b97f4a7c15ull, h ^= h >> 29;
+        }
+    return h;
+}
+/* The block that was known at a new one's place in the game's memory.  The same size: it is that one, sent again as it was not drawn for a
+   while, or changed (*id is its number).  Another size: what was there has been written over, and this is another room */
+enum class Lay { kNew, kAgain, kOver };
+Lay There(uint32_t address, uint32_t bytes, uint32_t* id) {
+    auto at = g_where.lower_bound(address);
+    if (at != g_where.end() && at->first == address && g_blocks[at->second].bytes == bytes) return *id = at->second, Lay::kAgain;
+    if (at != g_where.end() && at->first < address + bytes) return Lay::kOver;
+    if (at == g_where.begin()) return Lay::kNew;
+    --at;
+    return at->first + g_blocks[at->second].bytes > address ? Lay::kOver : Lay::kNew;
+}
+
+bool Named(const Mesh& m, std::initializer_list<const char*> names) {
+    char low[0x51] = {};
+    for (int k = 0; k < 2; ++k) {
+        for (int c = 0; c < 0x50; ++c) low[c] = char(std::tolower(uint8_t((k ? m.Texture() : m.Name())[c])));
+        for (const char* n : names) if (std::strstr(low, n)) return true;
+    }
+    return false;
+}
+void Lies(const Tri& t, uint8_t kind) {
+    const V3 n = Cross(t.b - t.a, t.c - t.a);
+    if (!(std::fabs(n.y) > 0.97f * Length(n))) return;
+    const auto [x0, x1] = std::minmax({t.a.x, t.b.x, t.c.x});
+    const auto [z0, z1] = std::minmax({t.a.z, t.b.z, t.c.z});
+    const int fx = int(std::floor(x0 / kSquare)), lx = int(std::floor(x1 / kSquare)), fz = int(std::floor(z0 / kSquare)), lz = int(std::floor(z1 / kSquare));
+    if (int64_t(lx - fx + 1) * (lz - fz + 1) > 20000) return;           // (a sea, a sky)
+    for (int x = fx; x <= lx; ++x) for (int z = fz; z <= lz; ++z) g_squares[Square(x, z)].push_back(uint32_t(g_flats.size()));
+    g_flats.push_back({t.a, t.b, t.c, kind});
 }
 
 }  // namespace
@@ -333,13 +395,13 @@ void Forget() {
 void See(const SceneState& s) {
     const Built& b = *s.built;
     const Frame& f = *s.frame;
-    for (const auto& [id, k] : g_blocks)
-        if (!MeshOf(id)) { Forget(); break; }              // the game has let go of it: another room
+    if (!f.parts.empty() && f.parts[0].p.spare != g_map) Forget(), g_map = f.parts[0].p.spare;
+    bool over = false;
     uint32_t last = ~0u;
     bool fresh = false;
     for (uint32_t i = 0; i < b.draws.size(); ++i) {
         const Draw& d = b.draws[i];
-        if (d.part == last || !d.screen || d.strip || uint8_t(d.cls) > uint8_t(Class::kCutout) || d.own || b.gpu[i].side[1] < 0) continue;
+        if (d.part == last || !d.screen || d.strip || uint8_t(d.cls) > uint8_t(Class::kSubtractive) || d.own || b.gpu[i].side[1] < 0) continue;
         last = d.part;
         const EgPart& p = f.parts[d.part].p;
         const float* const world = &b.quads[size_t(b.gpu[i].side[1]) * 4];
@@ -348,16 +410,32 @@ void See(const SceneState& s) {
             Block& k = it->second;
             if (k.moves > 2 || !std::memcmp(k.world, world, sizeof k.world)) continue;
             std::memcpy(k.world, world, sizeof k.world);
-            if (++k.moves > 2) { for (uint32_t t = k.first; t < k.first + k.n; ++t) g_tris[t].a = g_tris[t].b = g_tris[t].c = {0, -1e5f, 0}; fresh = true; }        // (a door, a lift)
+            if (++k.moves > 2) Leave(k), fresh = true;        // (a door, a lift)
             continue;
         }
         Program pr;
         const Mesh* const m = MeshOf(p.mesh);
         if (!m || !eg::Find(p.family, p.entry, &pr) || pr.group < 4 || m->layout != kStrip) continue;
-        Block k = {p.mesh, {}, uint32_t(g_tris.size()), 0, 0};
+        Block k = {m->head.address, m->head.bytes, Like(*m), {}, uint32_t(g_tris.size()), 0, uint32_t(g_flats.size()), 0, 0};
         std::memcpy(k.world, world, sizeof k.world);
+        uint32_t was = 0;
+        const Lay there = k.address ? There(k.address, k.bytes, &was) : Lay::kNew;
+        if (there == Lay::kOver) {
+            if (over) continue;                 // (once a picture)
+            Forget(), over = fresh = true, last = ~0u, i = ~0u;
+            continue;
+        }
+        if (there == Lay::kAgain) {
+            const Block old = g_blocks[was];
+            g_blocks.erase(was), g_where[k.address] = p.mesh;
+            if (old.like == k.like && !std::memcmp(old.world, k.world, sizeof k.world)) { g_blocks.emplace(p.mesh, old); continue; }
+            Leave(old), k.moves = old.moves + 1, fresh = true;
+            if (k.moves > 2) { g_blocks.emplace(p.mesh, k); continue; }
+        } else if (k.address) g_where[k.address] = p.mesh;
         std::vector<V3> at(m->v.size());
         for (size_t v = 0; v < at.size(); ++v) at[v] = Apply(world, m->v[v].p);
+        const bool through = uint8_t(d.cls) > uint8_t(Class::kCutout);
+        const uint8_t lies = through ? kThrough : Named(*m, {"mizu", "umi", "water", "sea", "hamon", "nami", "wave", "kawa"}) ? kWater : kSolid;
         for (size_t t = 0; t + 2 < m->index.size(); t += 3) {
             Tri tri = {at[m->index[t]], at[m->index[t + 1]], at[m->index[t + 2]], {}, !m->glows};
             const float size = std::fabs(tri.a.x) + std::fabs(tri.a.y) + std::fabs(tri.a.z) + std::fabs(tri.b.x) + std::fabs(tri.b.y) + std::fabs(tri.b.z) + std::fabs(tri.c.x) + std::fabs(tri.c.y) + std::fabs(tri.c.z);
@@ -366,11 +444,12 @@ void See(const SceneState& s) {
                 const float* const l = m->v[m->index[t + size_t(c)]].c;
                 tri.light[c] = (0.299f * l[0] + 0.587f * l[1] + 0.114f * l[2]) / 128.0f;
             }
-            g_tris.push_back(tri);
+            Lies(tri, lies);
+            if (!through) g_tris.push_back(tri);
         }
-        k.n = uint32_t(g_tris.size()) - k.first;
+        k.n = uint32_t(g_tris.size()) - k.first, k.flats = uint32_t(g_flats.size()) - k.flat;
         g_blocks.emplace(p.mesh, k);
-        fresh = true;
+        if (k.n) fresh = true;
     }
     if (fresh) g_still = 0;
     else if (g_still >= 0) ++g_still;
@@ -385,7 +464,9 @@ void See(const SceneState& s) {
     if (Talks()) std::fprintf(stderr, "[paint] the room: %zu blocks, %zu triangles\n", g_blocks.size(), g_room->tris.size());
 }
 
-Told Toward(float x, float y, float z) {
+namespace {
+
+Told Found(float x, float y, float z) {
     std::lock_guard<std::mutex> l(g_lock);
     if (!g_room) return {0, 0, 0};
     if (!g_started) g_started = true, std::thread(Work).detach();
@@ -407,6 +488,62 @@ Told Toward(float x, float y, float z) {
     }
     if (had < 0.05f) return {0, 0, 0};
     return {sum.x / had, sum.y / had, sum.z / had};
+}
+
+/*
+ * Strips of light that are told by hand: rooms whose floor's one texture has the shadows drawn into it, slanted, where the finder (it reads the
+ * vertices) does not see them.  All floors with a texture of their own were looked at: it is the bar of the Elsa alone, whose stools throw their
+ * shadows away from the strip that shines from under the counter.
+ */
+struct Strip { uint32_t map; float x[4], z[4]; };       /* the room lies to the left of it as it goes */
+constexpr Strip kStrips[] = {{102, {-2.15f, -2.15f, -2.35f, -4.4f}, {-3.0f, 0.9f, 1.25f, 3.5f}}};
+Told ByHand(float x, float z, float* share) {
+    *share = 0;
+    for (const Strip& s : kStrips) {
+        if (s.map + 1 != g_map) continue;
+        float least = 1e30f, tx = 0, tz = 0, side = 0;
+        for (int k = 0; k < 3; ++k) {
+            const float ax = s.x[k], az = s.z[k], bx = s.x[k + 1] - ax, bz = s.z[k + 1] - az, long2 = bx * bx + bz * bz;
+            const float t = std::clamp(((x - ax) * bx + (z - az) * bz) / long2, 0.0f, 1.0f), dx = ax + t * bx - x, dz = az + t * bz - z, d = std::hypot(dx, dz);
+            const float to = (bz * (x - ax) - bx * (z - az)) / std::sqrt(long2);
+            if (d < least) least = d, side = to, tx = bz, tz = -bx;           // (square to the strip, not to its nearest end)
+        }
+        if (side <= 0) return {0, 0, 0};
+        const float l = std::hypot(tx, tz);
+        *share = std::clamp((4.0f - least) / 1.6f, 0.0f, 1.0f);
+        return {-tx / l * 0.6f, 0.8f, -tz / l * 0.6f};
+    }
+    return {0, 0, 0};
+}
+
+}  // namespace
+
+bool Ground(float x, float y, float z, float* under, float* over) {
+    *under = -1e30f, *over = 1e30f;
+    const auto it = g_squares.find(Square(int(std::floor(x / kSquare)), int(std::floor(z / kSquare))));
+    if (it == g_squares.end()) return false;
+    for (const uint32_t i : it->second) {
+        const Flat& t = g_flats[i];
+        if (t.kind == kGone) continue;
+        const float den = (t.b.z - t.c.z) * (t.a.x - t.c.x) + (t.c.x - t.b.x) * (t.a.z - t.c.z);
+        if (!(std::fabs(den) > 1e-9f)) continue;
+        const float u = ((t.b.z - t.c.z) * (x - t.c.x) + (t.c.x - t.b.x) * (z - t.c.z)) / den, v = ((t.c.z - t.a.z) * (x - t.c.x) + (t.a.x - t.c.x) * (z - t.c.z)) / den;
+        if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
+        const float at = u * t.a.y + v * t.b.y + (1 - u - v) * t.c.y;
+        if (at <= y + 0.015f) *under = std::max(*under, at);
+        else if (t.kind == kSolid) *over = std::min(*over, at);
+    }
+    return true;
+}
+
+bool Moves(uint32_t mesh) { const auto it = g_blocks.find(mesh); return it != g_blocks.end() && it->second.moves > 2; }
+
+Told Toward(float x, float y, float z) {
+    float share;
+    const Told told = ByHand(x, z, &share);
+    if (share >= 1) return told;
+    const Told found = Found(x, y, z);
+    return {found.x + (told.x - found.x) * share, found.y + (told.y - found.y) * share, found.z + (told.z - found.z) * share};
 }
 
 }  // namespace eg::paint

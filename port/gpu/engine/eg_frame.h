@@ -117,6 +117,7 @@ std::shared_ptr<Image> MakeImage(Vulkan::Device& dev, uint64_t set_id, const Set
 struct Part {
     EgPart p;
     uint32_t joint_at;      /* in Frame::joints, matrices */
+    float down = 0;         /* metres its joints were set down by (eg_light.h SetDownBy) */
     int32_t source[2];      /* the buffer that TEX0 named when the part came (BufferImage), -1: none; [1]: for the second strip of variant 3 */
     std::shared_ptr<Image> made;    /* a light's texture the game uploaded anew, as it lay when the part came (eg_scene.cpp Uploaded) */
     Regs regs;

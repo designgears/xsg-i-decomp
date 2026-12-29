@@ -197,11 +197,26 @@ fights do not play the same twice.
   past the 32 it casts) keeps the game's mark as in the original. The engine tells the game in `GpuMouse.marks` (`eg_light.cpp FindCasters`); the
   game holds that for 30 vblanks, so a mark does not blink (`eg_marks.cpp`; models of nobody's lose theirs as before). Figures receive none. Until
   2026-12-28 a round dark patch lay at each figure's feet besides; it is gone.
+- **Who casts one** (`eg_light.cpp Things`, since 2026-12-29): besides those the scripts give a mark, outside cutscenes also people without one (some
+  stand behind counters, some were forgotten), and what stands on the floor by itself: crates, barrels, robots of stiff pieces (0.6 to 3.5 m, not what
+  somebody holds, no door's leaf). Shuttles and other models of few joints (at most 12, over 3.5 m) take shadows as the room does, and over 6 m, if
+  they are not flat, cast one too; whoever stands inside one is lit through its door. Up to 16 casters have maps of 512 texels, more have 256.
+  Who is drawn see-through (camouflage, or faded because the camera is upon them) has none.
+- **People stand on the floor that is drawn** (`Off`, `Hangs`, `SetDown`; `Part::down`): the ground they walk on is a mesh of its own that nobody sees,
+  and in some rooms it lies up to 20 cm over the drawn floor (cf2430 12 cm, cf3050 11, the shuttle in the Durandal's dock 25), in a few up to 10 cm
+  under it (cf0819, cf0860). A figure is moved by that much, eased in, but only outside cutscenes, only where its model's zero is on that ground, where
+  the drawn floor is level round it, and never onto water, on a lift or on steps. It is for the picture only: the game knows nothing of it. The
+  PS2's own drawing (`engine = ps2`) shows it as it was.
 - **Where the shadows fall** (`eg_paint.cpp`, `eg_light.cpp Falls`): the way the place itself is lit. In 320 of the 361 field scenes the figures' light
   comes from straight above, and a shadow along it is a spot under the soles; what lights the room is only in its paint. So the engine finds the light
   that explains the paint (docs/spec/RENDER2_LIGHT.md L12). Where the paint is clear, its light counts; else the scene's author's, if it slants
   (cutscenes), one for all who stand within 10 m of each other; else the paint as far as it goes. Where every side gives the same, the shadow still leans
-  a little, one way everywhere. It turns slowly as a figure walks from one lamp to the next. `XSG_PAINT_LOG=1` prints what is found.
+  a little, one way everywhere. It turns slowly as a figure walks from one lamp to the next.
+  The Elsa's restaurant (map 102) is told by hand (`kStrips`): its stools' shadows are drawn into the floor's texture, away from the lit strip under the
+  bar, and hers go the same way up to 4 m from it. All 44 floors with one large picture were looked at; it is the only one with slanted shadows in it.
+- **A change of rooms** (`eg_paint.cpp There`, `Named`): the game gives a mesh up only after 600 vblanks unseen, so the engine notices a new room by the
+  map's number (`EgPart.spare`) and by new meshes at the addresses of old ones, and drops the old room at once. Before 2026-12-29 the finder went on
+  with walls of the room before for up to 10 s, and forgot the room when it was out of sight as long. `XSG_PAINT_LOG=1` prints what is found.
 - **Ambient occlusion** (`ao`, `light_quality`): out of depth and normals, without a history, so nothing trails. What blocks light gives some back in its own colour
   (half of it since 2026-12-26; at 0.8 it took back most of the dark in bright rooms). Two reaches in one trace (`eg_ao_trace.comp`): the long
   one (1.5 m) spreads a little dark wide, and a short one (0.45 m, three samples of its own per direction) darkens where things meet: the foot of a
