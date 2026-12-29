@@ -859,7 +859,7 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   "Voices from another disc" (an undub as a setting), until a Japanese disc can be checked against (SETUP.md).
 
 - RetroAchievements (`ACHIEVEMENTS.md`, off by default; run with the real set and a real login on 2026-12-29): the client's registration with
-  RAdmin (the owner's message); a first real unlock; the achievements not seen yet; the pauses for the randomizer and New Game+ not run
+  RAdmin (the owner's message); a first real unlock; the pauses for the randomizer and New Game+ not run
   (cheats and difficulty were), nor the "(paused: ...)" line seen.
 - Mods (MODS.md): Chinese, Japanese and Korean fonts. Models (`xsg_models.py`, and the game's own `mods_glb.c` for a
   `.glb` in `models/`): no animations to or from glTF; shape keys only on the parts that have shapes on the disc (no new ones), and Blender

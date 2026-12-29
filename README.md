@@ -64,8 +64,8 @@ The story, the rules and the numbers are the disc's own, and the original pictur
 | ![A fight with its new display](docs/media/fight.webp) | ![The Theater](docs/media/theater.webp) |
 | ![The map of an area](docs/media/map.webp) | ![The Progress page](docs/media/progress.webp) |
 
-RetroAchievements work in casual mode (off by default; Settings, Achievements). Not every achievement of the set has been
-tried.
+RetroAchievements work in casual mode (off by default; Settings, Achievements). All 73 of the set unlock in tests against a
+stand-in for the server.
 
 Not tried yet: HDR on an HDR screen, and the Steam Deck itself.
 

@@ -146,7 +146,25 @@ Intervention", "Lost in the Encryption"; "Unworldly Invasion" at its chapter scr
 chapters' (`scene.py`). With the winning state written into the game's variables (`mini.py`): both drill rounds, "Victory! Glory! Profit?" at the
 fourth round and not the third, "Queen of Cards" with every card and not one short. Against retroachievements.org itself (`site.py`), at the title
 only, where nothing can unlock: login by token, the set, 0 of 73 unlocked. The v0.1.54 packages
-unlock "Unworldly Invasion" against the relay on Linux, Windows and the Mac (the same run on v0.1.53 does not). Not seen: the other achievements, a real unlock.
+unlock "Unworldly Invasion" against the relay on Linux, Windows and the Mac (the same run on v0.1.53 does not). Not seen: a real unlock.
+
+**Every achievement of the set, 2026-12-29**: all 73 unlock against the relay, in the 32-bit build on Linux, and nothing in the client or the
+address map had to be changed for it. None was reached by playing the game from its start; what the game did itself and what the test filled in:
+
+- 19 boss fights (`boss_ach.py`, `bosses.sh`): the fight from the disc's own battle data, entered from a test battle with the party and levels
+  set, the enemies brought to 1 HP, the turns and the rule played through the HUD; at the original and the fastest battle speed. With the rule
+  broken 15 of them were tried too: not unlocked, but for one whose condition on the server is looser than its text.
+- 4 for what a won battle brings (the same tool, `hook=`): the count or the drop set to one short, the last one through the game's own code.
+- 4 story points and the fight in the Foundation's street: the scene before each one run to the one after it (`scene.py`, `boss_ach.py after=`,
+  `real.py m_boss fair=1`), so that the room is the real one. Jumped straight into, they do not unlock: the room is then the test's.
+- 19 collections and story flags (`flags.py`): the flags set in a chance order, nothing at one short, the unlock at the last. The set's lists of
+  finds agree with `pm_progress_table.h` room by room.
+- 6 Ether trees and the skill level (`menus.py`): the last one evolved or extracted in the open menu. 6 for Techs and 1 for the enemy list: poked.
+- The part in the professor's room (`telos.py`): walked to and read, in both looks. The game of tag (`tag.py`): the guards' own chase for 1800
+  frames; they are a little faster than she is (both speeds are the disc's), so the test moved her on along the ring when they came close.
+- The rest as above: in play or with the winning state written in.
+
+A run with a cheat on unlocks nothing (seen again in the street's fight with `one_hit`).
 
 **Against the stand-in:**
 
@@ -170,8 +188,6 @@ again. Not run: the randomizer and New Game+ pauses (the same path, `idle_reason
 
 ## Open
 
-- **The real set's addresses** are unknown until the owner logs in: the work list is the to-do list. Likely trouble: pointers (they hold the
-  port's addresses; nothing turns them back yet), battle structures, the 48 refused main variables.
 - **Compared with PCSX2:** not done. A save in the same room in both, the 32 MB read through `xsg_ach_read` against PCSX2's.
 - **On Windows** (the release job's zip, its 64-bit `xsg.exe`, on t3box1 on 2026-12-25, against the stand-in): the login typed in Settings,
   the set, the session and an unlock (`AWARD 101`) through xsg-gpu's WinHTTP. Its token was first written to the program's own folder and its
