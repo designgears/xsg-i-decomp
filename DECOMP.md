@@ -1,8 +1,8 @@
 # The decompilation
 
-[![Code](https://bytematch.dev/designgears/xsg-i-decomp.svg?label=Code&measure=matched_code_percent)](https://bytematch.dev/designgears/xsg-i-decomp)
-[![Data](https://bytematch.dev/designgears/xsg-i-decomp.svg?label=Data&measure=matched_data_percent)](https://bytematch.dev/designgears/xsg-i-decomp)
-[![Functions](https://bytematch.dev/designgears/xsg-i-decomp.svg?label=Functions&measure=matched_functions)](https://bytematch.dev/designgears/xsg-i-decomp)
+[![Code](https://bytematch.dev/designgears/xenosaga-pc.svg?label=Code&measure=matched_code_percent)](https://bytematch.dev/designgears/xenosaga-pc)
+[![Data](https://bytematch.dev/designgears/xenosaga-pc.svg?label=Data&measure=matched_data_percent)](https://bytematch.dev/designgears/xenosaga-pc)
+[![Functions](https://bytematch.dev/designgears/xenosaga-pc.svg?label=Functions&measure=matched_functions)](https://bytematch.dev/designgears/xenosaga-pc)
 
 The PC game is built on a complete decompilation of **Xenosaga Episode I: Der Wille zur Macht** for the PlayStation 2: C
 source that rebuilt the original program files byte for byte. The Sony SDK and public libraries were left out of it.
@@ -27,7 +27,7 @@ Recovered 7,645 of 7,645 in-scope game function(s) (100.000%).
   contract, independently reviewed: config/units and config/vu-build.json are not tracked.
 <!-- coverage-report:end -->
 
-Progress is tracked on [ByteMatch](https://bytematch.dev/designgears/xsg-i-decomp) from the objdiff report (badges above).
+Progress is tracked on [ByteMatch](https://bytematch.dev/designgears/xenosaga-pc) from the objdiff report (badges above).
 The counts below are source-level: functions whose C (or accepted asm) is in the tree.
 
 | Version | Target | Functions | Progress |
@@ -41,7 +41,7 @@ The counts below are source-level: functions whose C (or accepted asm) is in the
 | NTSC-U | `SSD.IRX` | 442 / 442 | 100.000% |
 | NTSC-U | `RSSD.IRX` | 53 / 53 | 100.000% |
 
-Full per-unit progress and history: [bytematch.dev/designgears/xsg-i-decomp](https://bytematch.dev/designgears/xsg-i-decomp)
+Full per-unit progress and history: [bytematch.dev/designgears/xenosaga-pc](https://bytematch.dev/designgears/xenosaga-pc)
 
 ## Building the PlayStation 2 files
 
