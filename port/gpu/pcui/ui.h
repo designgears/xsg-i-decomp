@@ -234,6 +234,8 @@ float Prompt(int btn, float x, float cy, float h, bool draw = true);
 float PromptPs2(int glyph, float x, float cy, float h, ImU32 col, bool draw = true);
 /* A key, h high.  col: the text's colour beside it; gold: it is being pressed. */
 float KeyCap(const char* label, float x, float cy, float h, ImU32 col, bool draw = true);
+float CapH(float h);                    // as high as KeyCap draws one of `h`: more in a small window
+inline float PillH() { return std::max(34.0f, CapH(25) + 8); }      // the dark pill round a key and its word
 /* A picture of prompts.h (xsgui::PromptButton); 0: there is none.  col: the text's colour beside it; a dark one (an
    outline's pass, Lit) draws the picture's shape in it, so the picture keeps its holes. */
 float PadButton(int button, float x, float cy, float h, bool draw = true, ImU32 col = 0);

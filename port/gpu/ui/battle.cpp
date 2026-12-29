@@ -626,7 +626,7 @@ void AutoPrompt(float x) {
     const bool on = B().auto_on != 0;
     const char* label = _("Auto battle");
     const float gw = AutoGlyph(0, 0, 25, false);
-    const R r{x, kPrompts - 17, gw + (gw > 0 ? 9 : 0) + TextW(kLabel, label) + 21, 34};
+    const R r{x, kPrompts - PillH() * 0.5f, gw + (gw > 0 ? 9 : 0) + TextW(kLabel, label) + 21, PillH()};
     const bool over = Hovered(GPU_MOUSE_UI_PROMPT, kAutoMask);
     Fill(r, over ? IM_COL32(36, 50, 78, 235) : c::kPanel, 8);
     const float w = AutoGlyph(x + 10, kPrompts, 25, true);

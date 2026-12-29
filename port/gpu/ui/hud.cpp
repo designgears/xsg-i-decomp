@@ -296,7 +296,7 @@ static float PromptWide(int glyph, const char* label, int mask) {
 }
 float PromptW(int glyph, const char* label) { return PromptWide(glyph, label, 1); }
 float PromptLabel(int glyph, float x, float mid, const char* label, int mask, bool on) {
-    const R r{x, mid - 17, PromptWide(glyph, label, mask), 34};
+    const R r{x, mid - PillH() * 0.5f, PromptWide(glyph, label, mask), PillH()};
     const bool over = mask && Hovered(GPU_MOUSE_UI_PROMPT, mask);
     Fill(r, over ? IM_COL32(36, 50, 78, 235) : c::kPanel, 8);
     const float w = PromptGlyph(glyph, x + 10, mid, 25, c::kText, mask != 0);

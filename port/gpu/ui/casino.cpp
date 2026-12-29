@@ -152,7 +152,7 @@ struct Foot {
         const float w = k1 + 5 + k2 + TextW(kLabel, label) + 30;
         right -= w;
         const float mid = kFoot - 12;
-        Fill({right, mid - 17, w, 34}, c::kPanel, 8);
+        Fill({right, mid - PillH() * 0.5f, w, PillH()}, c::kPanel, 8);
         PromptPs2(g1, right + 10, mid, 25, c::kText);
         PromptPs2(g2, right + 15 + k1, mid, 25, c::kText);
         Text(kLabel, right + 24 + k1 + k2, mid, c::kText2, label);

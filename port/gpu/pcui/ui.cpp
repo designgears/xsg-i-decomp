@@ -763,10 +763,14 @@ float Badge(int glyph, float x, float cy, float h, ImU32 col, bool draw) {
 }
 }  // namespace
 
+/* How high a cap of `h` is drawn: its print is no smaller than the least type, and the cap grows no further than that print needs */
+static float CapPrint(float h) { return std::max(h * 0.76f, kLeastPx / ui.s); }
+float CapH(float h) { return std::max(h, CapPrint(h) * 1.04f); }
+
 /* A key as it lies on the desk: its light top, the side under it, what is printed on it. */
 float KeyCap(const char* s, float x, float cy, float h, ImU32 col, bool draw) {
-    h = std::max(h, kLeastPx / (0.76f * ui.s));   // its print no smaller than the least type: the cap grows for it
-    const float want = h * 0.76f;
+    const float want = CapPrint(h);
+    h = CapH(h);
     const Type t = want <= 21 ? kMicro : want <= 31 ? kNum : kHead;
     const float k = want / kFaces[t].units;
     struct Exact { bool keep = g_exact; Exact() { g_exact = true; } ~Exact() { g_exact = keep; } } exact;
