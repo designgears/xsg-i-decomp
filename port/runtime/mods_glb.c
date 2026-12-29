@@ -95,6 +95,18 @@ static void *get(C *c, size_t n, int *slot)
 }
 static void *take(C *c, size_t n) { return get(c, n, NULL); }
 
+/* a block of n bytes from `take` given back before the end: a picture unpacked is up to 64 MB, and a model has dozens */
+static void give_back(C *c, void *p, size_t n)
+{
+    for (int k = c->nmem; p && k-- > 0;)
+        if (c->mem[k] == p) {
+            free(p);
+            c->mem[k] = NULL;       /* (the slots stay: a Vec knows its own by number) */
+            c->bytes -= n;
+            return;
+        }
+}
+
 typedef struct { void *p; size_t n, cap; int slot; } Vec;     /* n items of `size` bytes */
 
 static void *grow(C *c, Vec *v, size_t size, size_t more)
@@ -495,6 +507,7 @@ typedef struct {
     uint64_t tex0, clamp;
     Bytes geo;
     char name[33];
+    int colour_keys;            /* its shapes are colours only (byte 0x16F: 2), not places and normals */
 } Block;
 
 static int floordiv(int64_t a, int64_t b) { return (int)(a >= 0 ? a / b : -((-a + b - 1) / b)); }
@@ -537,6 +550,7 @@ static Block block_of(C *c, const Model *m, int b)
         k.ids[k.nids++] = id;
     }
     k.tex0 = u64at(c, m->lex, o + 0x120), k.clamp = u64at(c, m->lex, o + 0x130);
+    k.colour_keys = m->lex.p[o + 0x16F] == 2;
     const int32_t go = i32at(c, m->lex, o + 0x24), gs = i32at(c, m->lex, o + 0x28);
     if (o + go < 0 || o + go + (int64_t)gs < 0)
         fail(c, "the disc's model is not as the tool knows it");
@@ -677,11 +691,15 @@ static Layout plain_default(uint32_t matfl)
     return l;
 }
 
-/* the disc's strips of a part: their places and uv, the picture each is drawn with and whether it has shapes (strips,
- * what same_shape needs of it) */
-typedef struct { double pos[3], uv[2]; } SVert;
-typedef struct { uint64_t t0, cl; size_t at, n; int keys; } Strip;
-typedef struct { Vec v; /* SVert */ Vec s; /* Strip */ uint64_t t0, cl; } Strips;
+/* the disc's strips of a part: their places and uv, the picture each is drawn with, its number of shapes past the
+ * first and their places (colours where the part's shapes are colours) per vertex (strips, shapes_of: what same_shape
+ * needs of it).  A batch has its shapes after its streams (+1+6n): per vertex keys+1 quadwords of places (xyz, w = S),
+ * then as many of normals (w = T, or 0); or, where the part's material says so (colour_keys), of colours only.  The game
+ * draws a part between two of them by a weight (VU1 qw 734.w: the part's matrix's [2][3], from a joint the motion moves,
+ * act_2.c nmlModelSetShapeId, or the part's own cycle) */
+typedef struct { double pos[3], uv[2], col[4]; } SVert;
+typedef struct { uint64_t t0, cl; size_t at, n, shp; int keys; } Strip;
+typedef struct { Vec v; /* SVert */ Vec s; /* Strip */ Vec shp; /* double[4]: shapes 1 .. keys of each vertex */ uint64_t t0, cl; int colours, ints; } Strips;
 static void strip_one(C *c, void *ctx, const Batch *b)
 {
     Strips *s = ctx;
@@ -696,19 +714,30 @@ static void strip_one(C *c, void *ctx, const Batch *b)
         return;
     }
     Strip *st = PUSH(c, &s->s, Strip);
-    st->t0 = s->t0, st->cl = s->cl, st->at = s->v.n, st->n = b->n, st->keys = b->keys > 0;
+    st->t0 = s->t0, st->cl = s->cl, st->at = s->v.n, st->n = b->n, st->keys = (int)b->keys, st->shp = s->shp.n;
     for (uint32_t k = 0; k < b->n; k++) {
         SVert *v = PUSH(c, &s->v, SVert);
         for (int i = 0; i < 3; i++)
             v->pos[i] = asf(b->mem[1 + k][i]);
         v->uv[0] = asf(b->mem[1 + k][3]), v->uv[1] = asf(b->mem[1 + b->n + k][3]);
+        const uint32_t *col = k < b->fill ? b->mem[1 + 2 * b->n] : b->mem[1 + 2 * b->n + k];
+        for (int i = 0; i < 4; i++)
+            v->col[i] = s->ints ? (double)col[i] : asf(col[i]);
     }
+    const uint32_t k1 = b->keys + 1, from = 1 + 6 * b->n;
+    for (uint32_t k = 0; b->keys && k < b->n; k++)
+        for (uint32_t key = 1; key <= b->keys; key++) {
+            double *x = grow(c, &s->shp, sizeof(double[4]), 1);
+            const uint32_t *q = b->mem[(from + k * k1 + key) & 1023];
+            for (int i = 0; i < 4; i++)
+                x[i] = s->colours || i < 3 ? asf(q[i]) : 0.0;
+        }
 }
 static Strips strips_of(C *c, const Block *blk)
 {
     Strips s;
     memset(&s, 0, sizeof s);
-    s.t0 = blk->tex0, s.cl = blk->clamp;
+    s.t0 = blk->tex0, s.cl = blk->clamp, s.colours = blk->colour_keys, s.ints = !(blk->flags & 7) && plain_layout(c, blk).ints;
     vif_batches(c, blk->geo, strip_one, &s);
     return s;
 }
@@ -1177,39 +1206,20 @@ static Bytes gl_view(C *c, Gl *g, const J *index, int64_t *stride)
 /* an accessor's rows, each `width` doubles (Python's ints and floats alike) */
 typedef struct { double *v; int64_t count; int width; int integer; } Acc;
 
-static Acc accessor(C *c, Gl *g, const J *index)
+static int comp_size(int64_t ct) { return ct == 5120 || ct == 5121 ? 1 : ct == 5122 || ct == 5123 ? 2 : 4; }
+
+/* `count` rows of `width` numbers of type ct from a bufferView (from byte o), into out; scaled to -1 .. 1 where `scale` */
+static void view_rows(C *c, Gl *g, const J *view, int64_t o, int64_t count, int width, int64_t ct, double scale, double *out)
 {
-    J *a = jobj(c, item(c, g->accessors, index, "accessor"), "an accessor");
-    if (jhas(a, "sparse"))
-        fail(c, "an accessor is sparse; export without shape keys or apply them");
-    const char *type = jstr(c, jneed(c, a, "type"), "", "an accessor's type");
-    const int width = !strcmp(type, "SCALAR") ? 1 : !strcmp(type, "VEC2") ? 2 : !strcmp(type, "VEC3") ? 3 : !strcmp(type, "VEC4") ? 4 :
-                      !strcmp(type, "MAT4") ? 16 : 0;
-    if (!width)
-        fail(c, "the file has an accessor of type %.20s, which the tool does not read", type);
-    const int64_t ct = jint(c, jneed(c, a, "componentType"), 0, "componentType");
-    int size;
-    double scale;
-    switch (ct) {
-    case 5120: size = 1, scale = 127.0; break;
-    case 5121: size = 1, scale = 255.0; break;
-    case 5122: size = 2, scale = 32767.0; break;
-    case 5123: size = 2, scale = 65535.0; break;
-    case 5125: size = 4, scale = 1.0; break;
-    case 5126: size = 4, scale = 1.0; break;
-    default: fail(c, "the file has no %lld where glTF puts one (a component type)", (long long)ct);
-    }
     int64_t stride;
-    const Bytes data = gl_view(c, g, jneed(c, a, "bufferView"), &stride);
-    const int64_t o = jint(c, jget(a, "byteOffset"), 0, "byteOffset"), count = jint(c, jneed(c, a, "count"), 0, "count");
+    const Bytes data = gl_view(c, g, view, &stride);
+    const int size = comp_size(ct);
     const int64_t row = (int64_t)size * width;
     if (!stride)
         stride = row;
     if (o < 0 || count < 0 || stride < 0 ||
         (count && ((uint64_t)o + (uint64_t)row > data.n || (uint64_t)(count - 1) > (data.n - (uint64_t)o - (uint64_t)row) / (uint64_t)stride)))
         fail(c, "the file is damaged or not laid out as glTF says (an accessor reaches past its data)");
-    Acc r = {take(c, sizeof(double) * (size_t)count * (size_t)width + 8), count, width, ct != 5126};
-    const int normalized = jtrue(jget(a, "normalized"));
     for (int64_t k = 0; k < count; k++) {
         const uint8_t *p = data.p + o + stride * k;
         for (int i = 0; i < width; i++) {
@@ -1223,15 +1233,58 @@ static Acc accessor(C *c, Gl *g, const J *index)
             case 5125: x = rd32(q); break;
             default: x = asf(rd32(q)); break;
             }
-            if (normalized)
+            if (scale)
                 x = greater(-1.0, x / scale);
             if (!isfinite(x))
                 fail(c, "the file has a number that is none (NaN or infinite) in its vertices");
-            r.v[k * width + i] = x;
+            out[k * width + i] = x;
         }
     }
-    if (normalized)
-        r.integer = 0;
+}
+
+static Acc accessor(C *c, Gl *g, const J *index)
+{
+    J *a = jobj(c, item(c, g->accessors, index, "accessor"), "an accessor");
+    const char *type = jstr(c, jneed(c, a, "type"), "", "an accessor's type");
+    const int width = !strcmp(type, "SCALAR") ? 1 : !strcmp(type, "VEC2") ? 2 : !strcmp(type, "VEC3") ? 3 : !strcmp(type, "VEC4") ? 4 :
+                      !strcmp(type, "MAT4") ? 16 : 0;
+    if (!width)
+        fail(c, "the file has an accessor of type %.20s, which the tool does not read", type);
+    const int64_t ct = jint(c, jneed(c, a, "componentType"), 0, "componentType");
+    double scale;
+    switch (ct) {
+    case 5120: scale = 127.0; break;
+    case 5121: scale = 255.0; break;
+    case 5122: scale = 32767.0; break;
+    case 5123: scale = 65535.0; break;
+    case 5125: case 5126: scale = 1.0; break;
+    default: fail(c, "the file has no %lld where glTF puts one (a component type)", (long long)ct);
+    }
+    const int64_t count = jint(c, jneed(c, a, "count"), 0, "count");
+    if (count < 0)
+        fail(c, "the file is damaged or not laid out as glTF says (an accessor reaches past its data)");
+    const int normalized = jtrue(jget(a, "normalized"));
+    Acc r = {take(c, sizeof(double) * (size_t)count * (size_t)width + 8), count, width, ct != 5126 && !normalized};
+    /* (without a bufferView all zeros; sparse: some rows given apart, as Blender writes shape keys) */
+    if (jhas(a, "bufferView"))
+        view_rows(c, g, jget(a, "bufferView"), jint(c, jget(a, "byteOffset"), 0, "byteOffset"), count, width, ct, normalized ? scale : 0, r.v);
+    else
+        memset(r.v, 0, sizeof(double) * (size_t)count * (size_t)width);
+    if (jhas(a, "sparse")) {
+        J *sp = jobj(c, jget(a, "sparse"), "an accessor's sparse"), *ix = jobj(c, jneed(c, sp, "indices"), "sparse indices"),
+          *va = jobj(c, jneed(c, sp, "values"), "sparse values");
+        const int64_t n = jint(c, jneed(c, sp, "count"), 0, "count"), ict = jint(c, jneed(c, ix, "componentType"), 0, "componentType");
+        if (n < 0 || (ict != 5121 && ict != 5123 && ict != 5125))
+            fail(c, "the file is damaged or not laid out as glTF says (an accessor's sparse indices)");
+        double *at = take(c, sizeof(double) * (size_t)n + 8), *vals = take(c, sizeof(double) * (size_t)n * (size_t)width + 8);
+        view_rows(c, g, jneed(c, ix, "bufferView"), jint(c, jget(ix, "byteOffset"), 0, "byteOffset"), n, 1, ict, 0, at);
+        view_rows(c, g, jneed(c, va, "bufferView"), jint(c, jget(va, "byteOffset"), 0, "byteOffset"), n, width, ct, normalized ? scale : 0, vals);
+        for (int64_t k = 0; k < n; k++) {
+            if (!(at[k] >= 0 && at[k] < (double)count))
+                fail(c, "the file names an item (a sparse accessor's row %.0f) it does not have", at[k]);
+            memcpy(r.v + (int64_t)at[k] * width, vals + k * width, sizeof(double) * (size_t)width);
+        }
+    }
     return r;
 }
 
@@ -1389,7 +1442,15 @@ static Pic png_read(C *c, Bytes d)
             }
         }
     }
+    give_back(c, raw, want + 1), give_back(c, prev, stride), give_back(c, line, stride);
+    give_back(c, idat.p, idat.cap);
     return out;
+}
+
+static void pic_free(C *c, Pic *p)
+{
+    give_back(c, p->rgba, 4 * (size_t)p->w * p->h);
+    p->rgba = NULL;
 }
 
 static Bytes gl_image_bytes(C *c, Gl *g, const J *index)
@@ -1523,10 +1584,62 @@ static void batches(C *c, const Vec *all, const Vec *spans, int most, Vec *out_a
 
 static int two_strips(uint32_t matfl) { return (matfl & 0x1000) || (matfl & 0x808) == 8; }
 
-/* a vertex of a part as write_lex keeps it: slot -1 is Python's None */
+/* a vertex's shape: its place, normal and colour */
+typedef struct { double pos[3], nrm[3], col[4]; } Shape;
+
 /* a vertex of a part as write_lex keeps it: the joints' slots (-1 for Python's None) and weights, nslot of them (3 for a
- * vertex on no joint, as the tool pads its tuples) */
-typedef struct { double pos[3], nrm[3], uv[2], col[4]; int nj, j[4]; int nslot, slot[4]; double w[4]; } PV;
+ * vertex on no joint, as the tool pads its tuples); its shapes past the first (none where the part moves by none) */
+typedef struct { double pos[3], nrm[3], uv[2], col[4]; int nj, j[4]; int nslot, slot[4]; double w[4]; int nshp; const Shape *shp; } PV;
+
+/* a vertex's shape `key` (0 the first, its own place, normal and colour; past the file's last: that one) */
+static void shape_of(const PV *v, int key, const double **pos, const double **nrm, const double **col)
+{
+    if (!key || !v->nshp) {
+        *pos = v->pos, *nrm = v->nrm, *col = v->col;
+        return;
+    }
+    const Shape *s = &v->shp[(key < v->nshp ? key : v->nshp) - 1];
+    *pos = s->pos, *nrm = s->nrm, *col = s->col;
+}
+
+/* a batch's quadwords, its shapes with it: no more than the disc's largest batches take (KEYS_ROOM) */
+#define KEYS_ROOM (1 + 6 * MAX_BATCH)
+
+/* the most vertices of a batch with `keys` shapes past the first (keys_most) */
+static int keys_most(C *c, int most, int keys, int colours)
+{
+    if (!keys)
+        return most;
+    const int room = (KEYS_ROOM - 1) / (6 + (keys + 1) * (colours ? 1 : 2));
+    if (room < 4)
+        fail(c, "a part moves by too many shapes to be written (%d)", keys);
+    return most < room ? most : room;
+}
+
+/* a batch's shapes, unpacked after its streams (encode_keys): per vertex keys+1 places with S, then as many normals
+ * with T (or 0, `zero`, where the strip's second stream holds no normals); or the colours */
+static void encode_keys(C *c, Vec *w, const PV *verts, const int *seq, int n, int keys, int colours, int zero)
+{
+    const int rows = colours ? n * (keys + 1) : 2 * n * (keys + 1);
+    put32(c, w, 0x6C008000u | (uint32_t)(rows & 0xFF) << 16 | (uint32_t)(1 + 6 * n));
+    const double *p, *nr, *cl;
+    for (int k = 0; k < n; k++)
+        for (int key = 0; key <= keys; key++) {
+            const PV *v = &verts[seq[k]];
+            shape_of(v, key, &p, &nr, &cl);
+            if (colours)
+                for (int i = 0; i < 4; i++)
+                    put32(c, w, fbits(c, cl[i]));
+            else
+                put32(c, w, fbits(c, p[0])), put32(c, w, fbits(c, p[1])), put32(c, w, fbits(c, p[2])), put32(c, w, fbits(c, v->uv[0]));
+        }
+    for (int k = 0; !colours && k < n; k++)
+        for (int key = 0; key <= keys; key++) {
+            const PV *v = &verts[seq[k]];
+            shape_of(v, key, &p, &nr, &cl);
+            put32(c, w, fbits(c, nr[0])), put32(c, w, fbits(c, nr[1])), put32(c, w, fbits(c, nr[2])), put32(c, w, fbits(c, zero ? 0.0 : v->uv[1]));
+        }
+}
 
 static int kind_for(C *c, const PV *verts, size_t n, int was)
 {
@@ -1544,10 +1657,10 @@ static int kind_for(C *c, const PV *verts, size_t n, int was)
     return (was == SKIN && need == BLEND) || (was == SKIN && need == RIGID) || (was == BLEND && need == RIGID) || was == need ? was : need;
 }
 
-static void encode(C *c, Vec *w, const PV *verts, const int *seq, int n, int kind)
+static void encode(C *c, Vec *w, const PV *verts, const int *seq, int n, int kind, int keys, int colours)
 {
     put32(c, w, 0x01000101), put32(c, w, 0x6C008000u | (uint32_t)(1 + 2 * n) << 16), put32(c, w, (uint32_t)n | 0x8000);
-    put32(c, w, (uint32_t)(n / 4 + 1)), put32(c, w, 0), put32(c, w, 0);
+    put32(c, w, (uint32_t)(n / 4 + 1)), put32(c, w, 0), put32(c, w, (uint32_t)keys);
     for (int k = 0; k < n; k++) {
         const PV *v = &verts[seq[k]];
         put32(c, w, fbits(c, v->pos[0])), put32(c, w, fbits(c, v->pos[1])), put32(c, w, fbits(c, v->pos[2])), put32(c, w, fbits(c, v->uv[0]));
@@ -1586,6 +1699,8 @@ static void encode(C *c, Vec *w, const PV *verts, const int *seq, int n, int kin
             for (int i = 0; i < verts[seq[k]].nslot; i++)
                 put32(c, w, fbits(c, verts[seq[k]].w[i]));
     }
+    if (keys)
+        encode_keys(c, w, verts, seq, n, keys, colours, 0);
     put32(c, w, 0x17000000);
 }
 
@@ -1701,10 +1816,10 @@ static int nearest_normal(C *c, const double nrm[3])
     return best;
 }
 
-static void encode0(C *c, Vec *w, const PV *verts, const int *seq, int n, const Layout *lay)
+static void encode0(C *c, Vec *w, const PV *verts, const int *seq, int n, const Layout *lay, int keys, int colours)
 {
     put32(c, w, 0x01000101), put32(c, w, 0x6C008000u | (uint32_t)(1 + n) << 16), put32(c, w, (uint32_t)n | 0x8000);
-    put32(c, w, lay->y0 ? 0 : (uint32_t)(n / 4 + 1)), put32(c, w, 0), put32(c, w, 0);
+    put32(c, w, lay->y0 ? 0 : (uint32_t)(n / 4 + 1)), put32(c, w, 0), put32(c, w, (uint32_t)keys);
     for (int k = 0; k < n; k++) {
         const PV *v = &verts[seq[k]];
         put32(c, w, fbits(c, v->pos[0])), put32(c, w, fbits(c, v->pos[1])), put32(c, w, fbits(c, v->pos[2])), put32(c, w, fbits(c, v->uv[0]));
@@ -1757,6 +1872,8 @@ static void encode0(C *c, Vec *w, const PV *verts, const int *seq, int n, const 
             for (int i = 0; i < 3; i++)
                 put32(c, w, fbits(c, fn[k][i]));
     }
+    if (keys)
+        encode_keys(c, w, verts, seq, n, keys, colours, 1);
     put32(c, w, 0x17000000);
 }
 
@@ -1977,8 +2094,9 @@ uint64_t xsg_glb_texture_key(const uint8_t *rgba, int w, int h)
 
 /* ---- the import (import_model) --------------------------------------------------------------------------------- */
 
-/* a vertex of the file as the import makes it: up to four joints of the game and their weights */
-typedef struct { double pos[3], nrm[3], uv[2], col[4]; int nj, j[4]; double w[4]; } V;
+/* a vertex of the file as the import makes it: up to four joints of the game and their weights; its shape keys (the
+ * file's morph targets, Shape): the place, normal and colour each makes of it */
+typedef struct { double pos[3], nrm[3], uv[2], col[4]; int nj, j[4]; double w[4]; int nshp; const Shape *shp; } V;
 
 enum { KEEP = 1, NEW = 2 };
 typedef struct {
@@ -1988,6 +2106,7 @@ typedef struct {
     uint8_t *rgba;
     Bytes png;
     const char *name;
+    J *mat;                     /* its material, for the normals and metal and roughness beside it */
 } Picture;
 
 typedef struct { int tb, mi; const char *label; Vec tris; /* Tri, of all the file's vertices */ } Group;
@@ -2143,8 +2262,75 @@ typedef struct {
     int news;
 } Imp;
 
+static XsgGlbPicture *out_picture(C *c, Imp *im)
+{
+    XsgGlbOut *o = im->out;
+    XsgGlbPicture *all = realloc(o->pictures, sizeof *all * (size_t)(o->npictures + 1));
+    if (!all)
+        fail(c, "out of memory");
+    o->pictures = all;
+    XsgGlbPicture *q = &all[o->npictures++];
+    memset(q, 0, sizeof *q);
+    return q;
+}
+
+/* The material's normals and metal and roughness, for the new engine beside the picture of w x h whose key they take: each
+ * at its own size in the shape of that picture (up to SIDE_MAX), with the material's factors laid in, so that the engine reads
+ * the file alone.  Only the new engine draws them; the .xtx has no place for them. */
+static void maps_out(C *c, Imp *im, J *mat, uint64_t key, int w, int h, const char *name)
+{
+    Gl *g = &im->g;
+    J *pbr = jget(mat, "pbrMetallicRoughness");
+    if (pbr)
+        jobj(c, pbr, "pbrMetallicRoughness");
+    J *const of[2] = {jget(mat, "normalTexture"), pbr ? jget(pbr, "metallicRoughnessTexture") : NULL};
+    for (int m = 0; m < 2; m++) {
+        if (!jtrue(of[m]))
+            continue;
+        const char *what = m ? "metallicRoughnessTexture" : "normalTexture";
+        J *t = jobj(c, item(c, g->textures, jneed(c, jobj(c, of[m], what), "index"), "texture"), "a texture");
+        const Bytes png = gl_image_bytes(c, g, jneed(c, t, "source"));
+        Pic pic = png_read(c, png);
+        int k = 0;
+        while ((w << k) < pic.w && (w << (k + 1)) <= SIDE_MAX && (h << (k + 1)) <= SIDE_MAX)
+            k++;
+        XsgGlbPicture *q = out_picture(c, im);
+        q->key = key, q->map = m + 1, q->w = w << k, q->h = h << k;
+        snprintf(q->name, sizeof q->name, "%s", name);
+        const J *sc = m ? NULL : jget(of[m], "scale"), *rf = m ? jget(pbr, "roughnessFactor") : NULL, *mf = m ? jget(pbr, "metallicFactor") : NULL;
+        const double scale = sc ? jnum(c, sc, "a normal texture's scale") : 1.0;
+        const double kr = rf ? jnum(c, rf, "roughnessFactor") : 1.0, km = mf ? jnum(c, mf, "metallicFactor") : 1.0;
+        if (q->w == pic.w && q->h == pic.h && scale == 1.0 && kr == 1.0 && km == 1.0) {
+            q->png = png.p, q->png_size = png.n;        /* nothing to change: the file's own */
+            pic_free(c, &pic);
+            continue;
+        }
+        q->rgba = resize(c, pic.w, pic.h, pic.rgba, q->w, q->h, 1);
+        pic_free(c, &pic);
+        const size_t n = (size_t)q->w * q->h;
+        if (m == 0) {
+            for (size_t i = 0; scale != 1.0 && i < n; i++) {
+                uint8_t *v = q->rgba + 4 * i;
+                const double x = (v[0] / 255.0 * 2 - 1) * scale, y = (v[1] / 255.0 * 2 - 1) * scale, z = v[2] / 255.0 * 2 - 1;
+                const double l = sqrt(x * x + y * y + z * z);
+                if (l > 1e-9)
+                    for (int e = 0; e < 3; e++)
+                        v[e] = (uint8_t)lrint(((e == 0 ? x : e == 1 ? y : z) / l * 0.5 + 0.5) * 255.0);
+            }
+        } else {
+            for (size_t i = 0; (kr != 1.0 || km != 1.0) && i < n; i++) {
+                uint8_t *v = q->rgba + 4 * i;
+                const double r = v[1] * kr, mm = v[2] * km;
+                v[1] = (uint8_t)(r > 255 ? 255 : r < 0 ? 0 : lrint(r)), v[2] = (uint8_t)(mm > 255 ? 255 : mm < 0 ? 0 : lrint(mm));
+            }
+        }
+    }
+}
+
 static void picture_out(C *c, Imp *im, const Picture *p, const uint8_t *px)
 {
+    const uint64_t key = xsg_glb_texture_key(px, p->nw, p->nh);
+    maps_out(c, im, p->mat, key, p->nw, p->nh, p->name);
     /* the new engine's picture: the file's own at its size, as large as the small one's shape allows up to SIDE_MAX */
     int k = 0;
     const int W = pow2(p->w, SIDE_MAX), H = pow2(p->h, SIDE_MAX);
@@ -2154,14 +2340,8 @@ static void picture_out(C *c, Imp *im, const Picture *p, const uint8_t *px)
         k--;
     if (!k)
         return;
-    XsgGlbOut *o = im->out;
-    XsgGlbPicture *all = realloc(o->pictures, sizeof *all * (size_t)(o->npictures + 1));
-    if (!all)
-        fail(c, "out of memory");
-    o->pictures = all;
-    XsgGlbPicture *q = &all[o->npictures++];
-    memset(q, 0, sizeof *q);
-    q->key = xsg_glb_texture_key(px, p->nw, p->nh);
+    XsgGlbPicture *q = out_picture(c, im);
+    q->key = key;
     q->w = p->nw << k, q->h = p->nh << k;
     snprintf(q->name, sizeof q->name, "%s", p->name);
     if (q->w == p->w && q->h == p->h)
@@ -2209,7 +2389,7 @@ static Picture **import_pictures(C *c, Imp *im)
         }
         J *t = jobj(c, item(c, g->textures, jneed(c, jobj(c, tex, "baseColorTexture"), "index"), "texture"), "a texture");
         const Bytes png = gl_image_bytes(c, g, jneed(c, t, "source"));
-        const Pic pic = png_read(c, png);
+        Pic pic = png_read(c, png);
         Picture *p = take(c, sizeof *p);
         pictures[mi] = p;
         if (texture_name(key, &t0, &cl)) {
@@ -2217,6 +2397,11 @@ static Picture **import_pictures(C *c, Imp *im)
             const uint8_t *own = disc_picture(c, &im->up.vram, t0, cl, &ow, &oh);
             if (ow == pic.w && oh == pic.h && !memcmp(own, pic.rgba, 4 * (size_t)ow * oh)) {
                 p->kind = KEEP, p->t0 = t0, p->cl = cl;
+                pic_free(c, &pic);
+                /* the disc's picture, by the key the engine gives its texels (vram_picture: alpha 0x80 = 1.0) */
+                const Tex0 t = tex0_of(t0);
+                const Window wi = window_of(t, cl);
+                maps_out(c, im, mat, xsg_glb_texture_key(vram_picture(c, &im->up.vram, t, wi), (int)wi.w, (int)wi.h), (int)wi.w, (int)wi.h, key);
                 continue;
             }
         }
@@ -2224,9 +2409,11 @@ static Picture **import_pictures(C *c, Imp *im)
         if (jhas(t, "sampler"))
             smp = jobj(c, item(c, g->samplers, jget(t, "sampler"), "sampler"), "a sampler");
         const J *ws = jget(smp, "wrapS"), *wt = jget(smp, "wrapT");
-        p->kind = NEW, p->w = pic.w, p->h = pic.h, p->rgba = pic.rgba, p->png = png;
+        p->kind = NEW, p->w = pic.w, p->h = pic.h, p->png = png;
+        pic_free(c, &pic);      /* (unpacked again when its turn comes, below) */
         p->ru = !(ws && ws->t == J_NUM && ws->num == 33071), p->rv = !(wt && wt->t == J_NUM && wt->num == 33071);
         p->name = jhas(mat, "name") ? jstr(c, jget(mat, "name"), "", "a material's name") : print_str(c, "material %lld", (long long)mi);
+        p->mat = mat;
     }
 
     Order *order = take(c, sizeof *order * ((size_t)nmat + 1));
@@ -2285,6 +2472,8 @@ static Picture **import_pictures(C *c, Imp *im)
         if (p->nw != p->w || p->nh != p->h)
             say(c, "picture of %s: %dx%d is drawn at %dx%d (%s)", p->name, p->w, p->h, p->nw, p->nh,
                 p->nw >= (p->w < 512 ? p->w : 512) && p->nh >= (p->h < 512 ? p->h : 512) ? "sides of 2, 4 ... 512 pixels" : "the texture area is full");
+        Pic pic = png_read(c, p->png);
+        p->rgba = pic.rgba;
         uint8_t *px = resize(c, p->w, p->h, p->rgba, p->nw, p->nh, 0);
         for (size_t i = 3; i < 4 * (size_t)p->nw * p->nh; i += 4)
             px[i] = (uint8_t)((px[i] + 1) / 2);
@@ -2297,6 +2486,8 @@ static Picture **import_pictures(C *c, Imp *im)
         p->t0 = (uint64_t)p->spot | (uint64_t)(p->nw / 64 > 1 ? p->nw / 64 : 1) << 14 | (uint64_t)tw << 26 | (uint64_t)th << 30 | 1ull << 34;
         p->cl = (uint64_t)(p->ru ? 0 : 1) | (uint64_t)(p->rv ? 0 : 1) << 2;
         picture_out(c, im, p, px);
+        p->rgba = NULL;
+        pic_free(c, &pic);
     }
     return pictures;
 }
@@ -2424,6 +2615,19 @@ static void import_meshes(C *c, Imp *im, const int *joint_of, Vec *errors, Vec *
                 sprintf(e, "%s has a skin but no joints on its vertices", label);
                 *PUSH(c, errors, char *) = e;
                 continue;
+            }
+            /* the shape keys (morph targets): what each adds to the places, normals and colours */
+            J *tj = jget(pr, "targets");
+            const int ntg = tj ? jlen(jarr(c, tj, "a primitive's targets")) : 0;
+            Acc(*tg)[3] = take(c, sizeof *tg * (size_t)ntg + 8);
+            for (int t = 0; t < ntg; t++) {
+                J *to = jobj(c, tj->items[t], "a morph target");
+                static const char *const names[3] = {"POSITION", "NORMAL", "COLOR_0"};
+                for (int a = 0; a < 3; a++) {
+                    memset(&tg[t][a], 0, sizeof tg[t][a]);
+                    if (jhas(to, names[a]) && (tg[t][a] = accessor(c, g, jget(to, names[a]))).width < (a == 2 ? 1 : 3))
+                        fail(c, "the file's shape keys (morph targets) are not as glTF has them");
+                }
             }
             int64_t nidx;
             int64_t *idx;
@@ -2586,6 +2790,44 @@ static void import_meshes(C *c, Imp *im, const int *joint_of, Vec *errors, Vec *
                 o->nj = nt;
                 for (int i = 0; i < nt; i++)
                     o->j[i] = wts[i].j, o->w[i] = wts[i].w / s;
+                o->nshp = ntg, o->shp = NULL;
+                if (ntg) {
+                    Shape *sh = take(c, sizeof(Shape) * (size_t)ntg);
+                    double n0[3];
+                    if (have_n)
+                        memcpy(n0, row(c, &N, v, "a normal"), sizeof n0);
+                    else
+                        memcpy(n0, nrm_made[v], sizeof n0);
+                    for (int t = 0; t < ntg; t++) {
+                        const Acc *tp = &tg[t][0], *tn = &tg[t][1], *tc = &tg[t][2];
+                        const double *dp = tp->count ? row(c, tp, v, "a shape key's place") : NULL,
+                                     *dn = tn->count && have_n ? row(c, tn, v, "a shape key's normal") : NULL,
+                                     *dc = tc->count ? row(c, tc, v, "a shape key's colour") : NULL;
+                        double sp[3], sn[3];
+                        for (int k = 0; k < 3; k++)
+                            sp[k] = pr3[k] + (dp ? dp[k] : 0.0), sn[k] = n0[k] + (dn ? dn[k] : 0.0);
+                        if (bm_)
+                            apply(bm_, sp, 1.0, sp), apply(bm_, sn, 0.0, sn);
+                        Sum sl = {0};
+                        for (int k = 0; k < 3; k++)
+                            sum_add(&sl, sn[k] * sn[k]);
+                        double l = sqrt(sum_of(&sl));
+                        if (l == 0)
+                            l = 1.0;
+                        for (int k = 0; k < 3; k++)
+                            sh[t].pos[k] = sp[k], sh[t].nrm[k] = sn[k] / l;
+                        for (int k = 0; k < 4; k++) {
+                            double x = 1.0;
+                            if (ncol) {
+                                const Acc *src = pick && pick[v] ? &B : &Cc;
+                                if (k < src->width)
+                                    x = src->v[v * src->width + k];
+                            }
+                            sh[t].col[k] = lesser(2.0, greater(0.0, (x + (dc && k < tc->width ? dc[k] : 0.0)) * factor[k])) * 128.0;
+                        }
+                    }
+                    o->shp = sh;
+                }
             }
             if (many)
                 say(c, "%s: %d vertices hang on more than four joints; the four strongest are kept", label, many);
@@ -2775,7 +3017,10 @@ static uint64_t pv_hash(const PV *v)
         h = mix_d(h, v->col[k]);
     for (int k = 0; k < v->nj; k++)
         h = mix_d((h ^ (uint64_t)(v->j[k] + 1)) * 0x100000001B3ull, v->w[k]);
-    return h ^ (uint64_t)v->nj;
+    for (int s = 0; s < v->nshp; s++)
+        for (int k = 0; k < 3; k++)
+            h = mix_d(mix_d(h, v->shp[s].pos[k]), v->shp[s].nrm[k]);
+    return h ^ (uint64_t)v->nj ^ (uint64_t)v->nshp << 8;
 }
 static int pv_same(const PV *a, const PV *b)
 {
@@ -2792,26 +3037,49 @@ static int pv_same(const PV *a, const PV *b)
     for (int k = 0; k < a->nj; k++)
         if (a->j[k] != b->j[k] || a->w[k] != b->w[k])
             return 0;
+    if (a->nshp != b->nshp)
+        return 0;
+    for (int s = 0; s < a->nshp; s++)
+        for (int k = 0; k < 4; k++)
+            if ((k < 3 && (a->shp[s].pos[k] != b->shp[s].pos[k] || a->shp[s].nrm[k] != b->shp[s].nrm[k])) || a->shp[s].col[k] != b->shp[s].col[k])
+                return 0;
     return 1;
 }
 
-typedef struct { double v[5]; } SKey;
-static int skey_cmp(const void *a, const void *b)
+/* same_shape's keys: rows of `w` numbers, sorted and each once (a set, as the tool has them) */
+static int rows_cmp(const double *x, const double *y, int w)
 {
-    const SKey *x = a, *y = b;
-    for (int k = 0; k < 5; k++)
-        if (x->v[k] != y->v[k])
-            return x->v[k] < y->v[k] ? -1 : 1;
+    for (int k = 0; k < w; k++)
+        if (x[k] != y[k])
+            return x[k] < y[k] ? -1 : 1;
     return 0;
 }
-static size_t skey_unique(SKey *k, size_t n)
+static size_t rows_unique(C *c, double *rows, size_t n, int w)
 {
-    if (n)
-        qsort(k, n, sizeof *k, skey_cmp);
+    /* (a merge sort of the rows' places: qsort has no room for their width) */
+    size_t *ix = take(c, sizeof(size_t) * (n + 1)), *tmp = take(c, sizeof(size_t) * (n + 1));
+    for (size_t k = 0; k < n; k++)
+        ix[k] = k;
+    for (size_t run = 1; run < n; run *= 2) {
+        for (size_t lo = 0; lo < n; lo += 2 * run) {
+            const size_t mid = lo + run < n ? lo + run : n, hi = lo + 2 * run < n ? lo + 2 * run : n;
+            size_t i = lo, j = mid, o = lo;
+            while (i < mid && j < hi)
+                tmp[o++] = rows_cmp(rows + ix[j] * w, rows + ix[i] * w, w) < 0 ? ix[j++] : ix[i++];
+            while (i < mid)
+                tmp[o++] = ix[i++];
+            while (j < hi)
+                tmp[o++] = ix[j++];
+        }
+        size_t *t = ix;
+        ix = tmp, tmp = t;
+    }
+    double *out = take(c, sizeof(double) * (n * (size_t)w + 1));
     size_t o = 0;
-    for (size_t i = 0; i < n; i++)
-        if (!o || skey_cmp(&k[o - 1], &k[i]))
-            k[o++] = k[i];
+    for (size_t k = 0; k < n; k++)
+        if (!o || rows_cmp(out + (o - 1) * w, rows + ix[k] * w, w))
+            memcpy(out + o++ * w, rows + ix[k] * w, sizeof(double) * (size_t)w);
+    memcpy(rows, out, sizeof(double) * o * (size_t)w);
     return o;
 }
 /* same_shape's key: to a thousandth (math.floor(x * 1000 + 0.5)) */
@@ -2823,12 +3091,13 @@ static double q3(C *c, double x)
     return r;
 }
 
-/* the file's part is the disc's first shape of it, unchanged (its places and uv): the disc's part is kept as it is,
- * with the shapes it moves by (same_shape) */
-static int same_shape(C *c, const Imp *im, const Block *blk, const Strips *st, const Part *part, const double back[16])
+/* the file's part is the disc's first shape of it, unchanged (its places and uv; and its shapes 1 .. keys, where the
+ * file has shape keys): the disc's part is kept as it is, with the shapes it moves by (same_shape) */
+static int same_shape(C *c, const Imp *im, const Block *blk, const Strips *st, const Part *part, const double back[16], int keys)
 {
-    const int textured = blk->matfl & 1;
+    const int textured = blk->matfl & 1, colours = blk->colour_keys, each = colours ? 4 : 3, w = 5 + keys * each;
     const SVert *sv = st->v.p;
+    const double (*shp)[4] = st->shp.p;
     Vec disc = {0}, ours = {0};
     int none_in = 0;
     for (size_t k = 0; k < st->s.n; k++) {
@@ -2837,10 +3106,16 @@ static int same_shape(C *c, const Imp *im, const Block *blk, const Strips *st, c
         const double su = with ? uv_scale1(s->t0, s->cl, 0) : 1.0, svv = with ? uv_scale1(s->t0, s->cl, 1) : 1.0;
         none_in |= !with;
         for (size_t i = s->at; i < s->at + s->n; i++) {
-            SKey *key = PUSH(c, &disc, SKey);
+            double *key = grow(c, &disc, sizeof(double) * (size_t)w, 1);
             for (int x = 0; x < 3; x++)
-                key->v[x] = q3(c, sv[i].pos[x]);
-            key->v[3] = q3(c, sv[i].uv[0] * su), key->v[4] = q3(c, sv[i].uv[1] * svv);
+                key[x] = q3(c, sv[i].pos[x]);
+            key[3] = q3(c, sv[i].uv[0] * su), key[4] = q3(c, sv[i].uv[1] * svv);
+            for (int sh = 1; sh <= keys; sh++) {
+                const double *val = s->keys ? shp[s->shp + (i - s->at) * (size_t)s->keys + (size_t)((sh < s->keys ? sh : s->keys) - 1)] :
+                                    colours ? sv[i].col : sv[i].pos;
+                for (int x = 0; x < each; x++)
+                    key[5 + (sh - 1) * each + x] = q3(c, val[x]);
+            }
         }
     }
     for (int si = 0; si < part->nsec; si++) {
@@ -2867,13 +3142,23 @@ static int same_shape(C *c, const Imp *im, const Block *blk, const Strips *st, c
                 const V *v = &verts[part->sec[si].tris[t].v[i]];
                 double p[3];
                 apply(back, v->pos, 1.0, p);
-                SKey *key = PUSH(c, &ours, SKey);
+                double *key = grow(c, &ours, sizeof(double) * (size_t)w, 1);
                 for (int x = 0; x < 3; x++)
-                    key->v[x] = q3(c, p[x]);
-                key->v[3] = q3(c, v->uv[0]), key->v[4] = q3(c, v->uv[1]);
+                    key[x] = q3(c, p[x]);
+                key[3] = q3(c, v->uv[0]), key[4] = q3(c, v->uv[1]);
+                for (int sh = 1; sh <= keys; sh++) {
+                    const Shape *one = v->nshp ? &v->shp[(sh < v->nshp ? sh : v->nshp) - 1] : NULL;
+                    double val[4];
+                    if (colours)
+                        memcpy(val, one ? one->col : v->col, sizeof val);
+                    else
+                        apply(back, one ? one->pos : v->pos, 1.0, val);
+                    for (int x = 0; x < each; x++)
+                        key[5 + (sh - 1) * each + x] = q3(c, val[x]);
+                }
             }
-    const size_t nd = skey_unique(disc.p, disc.n), no = skey_unique(ours.p, ours.n);
-    return nd == no && (!nd || !memcmp(disc.p, ours.p, nd * sizeof(SKey)));
+    const size_t nd = rows_unique(c, disc.p, disc.n, w), no = rows_unique(c, ours.p, ours.n, w);
+    return nd == no && (!nd || !memcmp(disc.p, ours.p, nd * (size_t)w * sizeof(double)));
 }
 
 static void bounds(C *c, uint8_t *at, const double hi[3], double hw, const double lo[3], double lw)
@@ -2914,7 +3199,7 @@ typedef struct { uint8_t rec[0x190]; Vec geo; } OutPart;
 
 /* a part's vertices, triangles and VIF code for one of its pictures */
 static void write_section(C *c, const Imp *im, const Section *sec, const double back[16], int plain, const int *slot_of,
-                          double su, double sv, int most, const Layout *lay, int was, int *kind, Vec *words)
+                          double su, double sv, int most, const Layout *lay, int was, int keys, int colours, int *kind, Vec *words)
 {
     const V *verts = im->verts.p;
     size_t cap = 16;
@@ -2939,6 +3224,17 @@ static void write_section(C *c, const Imp *im, const Section *sec, const double 
             }
             key.uv[0] = v->uv[0] / su, key.uv[1] = v->uv[1] / sv;
             memcpy(key.col, v->col, sizeof key.col);
+            if (keys && v->nshp) {          /* (its shapes: in the part's own space where it has no joints) */
+                key.nshp = v->nshp, key.shp = v->shp;
+                if (plain) {
+                    Shape *o = take(c, sizeof(Shape) * (size_t)v->nshp);
+                    for (int k = 0; k < v->nshp; k++) {
+                        apply(back, v->shp[k].pos, 1.0, o[k].pos), apply(back, v->shp[k].nrm, 0.0, o[k].nrm);
+                        memcpy(o[k].col, v->shp[k].col, sizeof o[k].col);
+                    }
+                    key.shp = o;
+                }
+            }
             for (int k = 0; k < 3; k++)
                 if (!isfinite(key.pos[k]) || !isfinite(key.nrm[k]))
                     fail(c, "a vertex of the model lies too far away to be drawn");
@@ -2970,9 +3266,9 @@ static void write_section(C *c, const Imp *im, const Section *sec, const double 
         const int *seq = (const int *)ball.p + AT(bspans, int, 2 * k);
         const int n = AT(bspans, int, 2 * k + 1);
         if (plain)
-            encode0(c, words, pv.p, seq, n, lay);
+            encode0(c, words, pv.p, seq, n, lay, keys, colours);
         else
-            encode(c, words, pv.p, seq, n, *kind);
+            encode(c, words, pv.p, seq, n, *kind, keys, colours);
     }
 }
 
@@ -3003,11 +3299,18 @@ static void write_part(C *c, const Imp *im, int b, const Part *part, OutPart *o,
             fail(c, "part %d (%s) takes its positions from a table (VU1 program 0418); the tool cannot write those", b, blk.name);
     }
     const Strips st = strips_of(c, &blk);
-    int keyed = 0;
+    int keys = 0, shaped = 0;           /* the shapes the game moves the part by, past the first; the file's shape keys */
+    const int colours = blk.colour_keys;
     for (size_t k = 0; k < st.s.n; k++)
-        keyed |= AT(st.s, Strip, k).keys;
-    if (keyed) {
-        if (same_shape(c, im, &blk, &st, part, back)) {
+        if (AT(st.s, Strip, k).keys > keys)
+            keys = AT(st.s, Strip, k).keys;
+    for (int si = 0; si < part->nsec; si++)
+        for (size_t t = 0; t < part->sec[si].n; t++)
+            for (int i = 0; i < 3; i++)
+                if (verts[part->sec[si].tris[t].v[i]].nshp > shaped)
+                    shaped = verts[part->sec[si].tris[t].v[i]].nshp;
+    if (keys) {
+        if (same_shape(c, im, &blk, &st, part, back, shaped ? keys : 0)) {    /* its shapes kept: the disc's part as it is */
             put_bytes(c, &o->geo, blk.geo.p, blk.geo.n);
             pad16(c, &o->geo);
             for (int si = 0; si < part->nsec; si++)
@@ -3016,8 +3319,16 @@ static void write_part(C *c, const Imp *im, int b, const Part *part, OutPart *o,
                         fold(lo_all, hi_all, verts[part->sec[si].tris[t].v[i]].pos);
             return;
         }
-        say(c, "part %d (%s) moves by shapes on the disc (an expression, a room's moving part); changed, it is written without them "
-            "and keeps its first shape", b, blk.name);
+        if (!shaped) {
+            say(c, "part %d (%s) moves by shapes on the disc (an eye, a room's moving part); changed and without shape keys, "
+                "it keeps its first shape", b, blk.name);
+            keys = 0;
+        } else if (shaped > keys) {
+            say(c, "part %d (%s): the game moves it by %d shape key%s; the file's first %s written", b, blk.name, keys,
+                keys > 1 ? "s" : "", keys > 1 ? "are" : "is");
+        }
+    } else if (shaped) {
+        say(c, "part %d (%s) does not move by shapes in the game; its shape keys are left out", b, blk.name);
     }
     const int njs = plain ? 0 : part->njs;
     int subset = 1;
@@ -3045,7 +3356,7 @@ static void write_part(C *c, const Imp *im, int b, const Part *part, OutPart *o,
                 slot_of[part->js[k]] = i;
                 break;
             }
-    const int most = two_strips(rd32(rec + 0xC0)) ? MAX_BATCH_TWO : MAX_BATCH;
+    const int most = keys_most(c, two_strips(rd32(rec + 0xC0)) ? MAX_BATCH_TWO : MAX_BATCH, keys, colours);
     Vec words = {0}, pts = {0};
     int kind = 0;
     for (int si = 0; si < part->nsec; si++) {
@@ -3071,7 +3382,15 @@ static void write_part(C *c, const Imp *im, int b, const Part *part, OutPart *o,
         for (size_t t = 0; t < sec->n; t++)
             for (int i = 0; i < 3; i++)
                 memcpy(grow(c, &pts, sizeof(double[3]), 1), verts[sec->tris[t].v[i]].pos, sizeof(double[3]));
-        write_section(c, im, sec, back, plain, slot_of, su, sv, most, &lay, (int)(rd32(rec + 0x20) & 7), &kind, &words);
+        if (keys && !colours)           /* (the bounds hold every shape) */
+            for (size_t t = 0; t < sec->n; t++)
+                for (int i = 0; i < 3; i++) {
+                    const V *v = &verts[sec->tris[t].v[i]];
+                    for (int k = 1; k <= keys; k++)
+                        memcpy(grow(c, &pts, sizeof(double[3]), 1), v->nshp ? v->shp[(k < v->nshp ? k : v->nshp) - 1].pos : v->pos,
+                               sizeof(double[3]));
+                }
+        write_section(c, im, sec, back, plain, slot_of, su, sv, most, &lay, (int)(rd32(rec + 0x20) & 7), keys, colours, &kind, &words);
     }
     double (*p)[3] = pts.p;
     for (size_t k = 0; k < pts.n; k++)

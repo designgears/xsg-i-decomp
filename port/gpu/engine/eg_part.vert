@@ -55,6 +55,11 @@ layout(location = 10) out vec3 v_was;
 layout(location = 11) out vec2 v_share;
 #endif
 layout(location = 4) flat out int v_gone;   // the facing test by vertex: of a triangle's first vertex here, the last of its strip
+#ifdef MAPS
+layout(location = 7) out vec3 v_mnrm;       // the normal it is lit by and where it lies, in the lights' space (eg_part.frag MAPS)
+layout(location = 8) out vec3 v_mpos;
+layout(location = 9) flat out int v_lit;    // lit by the three lights here, not painted
+#endif
 
 vec4 K(int q) { return quad[d.at.x + q - 962]; }
 // Quadwords a batch header has changed (MeshChange.q: 968's colour, 969, 970, 1008.x)
@@ -106,6 +111,9 @@ void Skin(int group, bool own, out vec3 pos, out vec3 nrm) {
 void main() {
     v_draw = gl_InstanceIndex;
     v_gone = 0;
+#ifdef MAPS
+    v_lit = 0;
+#endif
     const int group = d.at.z & 15, variant = d.at.z >> 4 & 15, strip = d.at.z >> 8 & 15, face = d.at.z >> 12 & 3, style = d.at.z >> 16;
     const bool own = (style & (kProjected | kScreen | kFlat)) == 0;     // the figures' and rooms' programs, not the shadows'
     vec3 pos = a_p.xyz, nrm = a_n.xyz;
@@ -150,6 +158,9 @@ void main() {
         vec4 diffuse = K(968) * scale;
         diffuse.xyz = Changed(0, K(968)).xyz * scale.xyz;
         vec3 lit = K(980).xyz + C3(max(L3(nrm), vec3(0.0))) * diffuse.xyz;
+#ifdef MAPS
+        v_lit = int(strip == 0);            // (strips 1 and 2 lay a shine or a reflection over it again)
+#endif
         if ((style & kSet4) != 0 && variant == 1) lit = min(lit, vec3(1.0)), diffuse.w = min(diffuse.w, 1.0);
         lit *= a_c.rgb;
         if ((style & kSet4) != 0 && variant == 3) lit = min(lit, vec3(128.0));
@@ -182,6 +193,9 @@ void main() {
         col = vec4(floor(rgb), floor(alpha));
     }
     v_col = v_flat = col;
+#ifdef MAPS
+    v_mnrm = nrm, v_mpos = pos;
+#endif
     v_out = (style & kScreen) == 0 && any(greaterThan(abs(clip.xyz), vec3(abs(clip.w)))) ? 1.0 : 0.0;
     v_st = st;
     const vec4 fog = K(1007);

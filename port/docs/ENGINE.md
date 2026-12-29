@@ -52,7 +52,7 @@ written before and during the building; where they differ from the code, the cod
 | `eg_glow.*` | glow round what shines |
 | `eg_picture.*`, `eg_fine.comp` | size, edge smoothing, dither |
 | `eg_hdr.*` | HDR: the screen, the formats, the encoding |
-| `eg_surface*.*` | mipmaps, 16x filtering, sharper textures and their cache, texture packs |
+| `eg_surface*.*`, `eg_maps.glsl` | mipmaps, 16x filtering, sharper textures and their cache, texture packs; a pack's normals, metal and roughness |
 | `eg_time.*`, `port/runtime/eg_next.*` | pictures between two of the game's steps |
 | `eg_mouse.*` | the object under the pointer, outlines |
 | `eg_book.*` | the enemy book's pictures: an enemy from 36 sides, once, into the cache folder (`spec/book.md`) |
@@ -340,6 +340,15 @@ same shape. A thread watches the files in use and the mods once a second, files 
 Pack images count in the same limit as the enlarged ones, `min(1 GB, an eighth of the card)`: one may take a 64th of it (larger files are read from a smaller mipmap),
 what has not been drawn for 300 pictures goes when the limit is passed and is read again when drawn. At the limit nothing more is enlarged; if what is in sight
 alone passes it, the largest enlarged ones go back to the original (and stay so), then the largest files are read again a mipmap smaller.
+**Normals, metal and roughness** (`eg_maps.glsl`, `MODS_TEXTURES.md`): a pack's file ending in `.normal` or `.metalrough` (and what the game makes of a mod `.glb`'s
+`normalTexture` and `metallicRoughnessTexture`, `mods_glb.c maps_out`) is read on the same threads and counted in the same limit, its mipmaps averaged as numbers,
+not light (`Levels`, `data`), and bound beside the picture at 4 and 5 (`Issue`; mode bits 15 and 16). A draw that has one is drawn by its own programs (`eg.parts_mapped`:
+`eg_part.vert`, `.frag` with `MAPS`; `eg.side_mapped`), never in pieces without discard. The colour: the light the vertex had (`eg_part.vert`, the else of its colour) is
+made again for each pixel with the tilted normal, of the game's three lights and ambient, and the vertex's colour is multiplied by the change, so a flat map draws it as
+before; then, with metal and roughness, a shine of GGX off each light and Karis's fit of the split sum for the room around it (the ambient and half of each light),
+and the colour's part less by the metal. The surface's directions along the picture are a cotangent frame from the derivatives of its place and its texture
+coordinates (the `.lex` has no tangents; mirrored halves come out right). Parts whose light is painted (rooms, set 0's and 4's strips) and the second strips
+(shine, reflection) keep their colour; the side targets take the tilted normal for all. Without such files nothing changes: the programs are the ones before.
 `texture_dump = 1` writes each model texture once into `textures_written` beside `mods/`, with `index.txt` of the names it was seen under (each PNG under a
 `.part` name first, so an end while it is written leaves no broken one).
 

@@ -863,7 +863,8 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   (`achievements_addresses.txt`); pointers in what the set reads; the comparison with PCSX2; the Windows build (compiles, not run on Windows yet); the client's
   name and its registration with RAdmin.
 - Mods (MODS.md): Chinese, Japanese and Korean fonts. Models (`xsg_models.py`, and the game's own `mods_glb.c` for a
-  `.glb` in `models/`): no animations to or from glTF, no shape keys (a changed part with shapes keeps its first); seven
+  `.glb` in `models/`): no animations to or from glTF; shape keys only on the parts that have shapes on the disc (no new ones), and Blender
+  drops Momo's face's colour shapes (no colour shape keys); seven
   models that keep pictures in their `.lex` are refused; on `engine = ps2` a new picture takes 32 bits a pixel in the
   512 KB texture area, so a repainted big picture of a full model is drawn smaller (the new engine draws it at its own
   size, up to 4096). 1310 of the 1317 models of the disc go out and back (2026-12-25); the game's converter writes the
@@ -875,6 +876,11 @@ its own time; hunt_bridge only once it crossed cf1440 by the recorded waypoints 
   for big models (`xsg_map_at`) and a mod's map in a scene's bundle not run on Windows or a Mac. The names from
   `names.po` reach only the modern interface's pages and the battle display, not the PS2's own screens and windows;
   the meaning of most of the tables' byte columns (`x0B`) is not known.
+- Normals, metal and roughness of mods (MODS_TEXTURES.md, ENGINE.md "Textures", 2026-12-28): seen in the field room with a test Shion (strong maps on all
+  her pictures, new and kept ones; `.work/shots/modmaps/pair_field.png`); not run on Windows or a Mac, nor with a real baked model, a DDS map or in a fight.
+  Open: glTF's tangents are not carried (the `.lex` has no place; a cotangent frame stands in, which may differ a little from Blender's MikkTSpace on
+  stretched pictures); BC5 for normal maps is not read; parts whose light is painted in (rooms) take the normals on the side targets only; surface
+  detail lays its relief over a map's; occlusion and emission maps are not read.
 - A mod's film of another size than 512x448 (STAGE8_MOVIES.md, Film sizes, 2026-12-26): it is fitted into the game's 512x448, so more
   gains nothing on screen yet. At its own size it needs a way past the GS (the picture to the renderer as a texture of its own), and
   above 1920x1080 a decoder on more than one thread (3840x2160: 41 ms a picture on one core). Seen in the game at 1280x720 only; not on a

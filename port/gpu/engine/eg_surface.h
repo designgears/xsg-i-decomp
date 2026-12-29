@@ -33,8 +33,14 @@ struct Picture;
 std::shared_ptr<Picture> Texels(const std::vector<uint32_t>& px, const Image& image, uint64_t tex0, uint64_t clamp, bool model);
 void Fit(Vulkan::Device& dev, Picture& p, const State& s);
 
-struct Look { Vulkan::ImageHandle img; const Vulkan::Sampler* sampler = nullptr; };
+struct Look {
+    Vulkan::ImageHandle img;
+    const Vulkan::Sampler* sampler = nullptr;
+    Vulkan::ImageHandle normals, metal_rough;       /* a mod's maps for the light, or none (eg_part.frag MAPS) */
+    const Vulkan::Sampler* map_sampler = nullptr;
+};
 /* What to bind for a draw, and what eg_surface.glsl has to know: bit 11 of mode, and pic.  Empty, and nothing is set: the image as it is.
+   With maps: bits 15 (normals) and 16 (metal and roughness) of mode, and pic.xy.
    name: the artist's name of the texture (the block's header at 0x150), for the files written out. */
 Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float pic[4], const char* name);
 
@@ -62,8 +68,8 @@ struct Source {
 /* Four times as large, the original inside `keep`.  Empty: the network's weights are not there. */
 std::vector<uint32_t> Enlarge(const Source& s, const std::vector<Rect>& keep);
 /* All sizes down to one texel, the first as it is.  Averaged in linear light, by alpha where that is seen; cut > 0: as much of each as of the
-   first stays at or above that alpha. */
-std::vector<std::vector<uint32_t>> Levels(std::vector<uint32_t> px, int w, int h, bool alpha, int cut);
+   first stays at or above that alpha.  data: the texels are numbers, not colours (normals, roughness): averaged as they are. */
+std::vector<std::vector<uint32_t>> Levels(std::vector<uint32_t> px, int w, int h, bool alpha, int cut, bool data = false);
 /* BC7 of an RGBA8 picture; *error: the sum of the squared errors of its colours */
 std::vector<uint8_t> Pack(const std::vector<uint32_t>& px, int w, int h, double* error);
 
@@ -72,7 +78,8 @@ std::vector<uint8_t> Pack(const std::vector<uint32_t>& px, int w, int h, double*
 struct File { std::string path; uint64_t stamp = 0; };     /* stamp: its time and size, so that a file saved again is read again */
 void PackStart();
 uint32_t PackGen();                                 /* rises whenever a file may stand for another texture than before */
-File PackFind(uint64_t key);                        /* path "": none */
+enum { kPicture, kNormals, kMetalRough };           /* the files of a texture: its picture, and maps for the light (MODS_TEXTURES.md) */
+File PackFind(uint64_t key, int map = kPicture);    /* path "": none */
 struct Read {
     uint32_t w = 0, h = 0;
     VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -80,8 +87,8 @@ struct Read {
     std::string problem;
 };
 /* PNG or DDS, as large as it likes but of the shape w x h; all mipmaps, from the largest that fits in `max` bytes.  bc: the card reads BC;
-   alpha, cut: as Levels, cut on the file's scale. */
-Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut, size_t max);
+   alpha, cut, data: as Levels, cut on the file's scale. */
+Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut, size_t max, bool data = false);
 /* Writes the texture out once, under its key and name, for people who paint (renderer.texture_dump).  alpha: it is seen; over: it goes above 1.0. */
 void Dump(uint64_t key, const char* name, const std::vector<uint32_t>& px, int w, int h, bool alpha, bool over);
 

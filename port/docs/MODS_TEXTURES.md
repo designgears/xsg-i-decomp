@@ -41,6 +41,28 @@ does not begin with a key is skipped, and the log says so (`.txt` and `.ini` fil
   `a2` in `index.txt`. In those, 255 means twice that, as in the written file; keep it that way when you paint.
 - **Two mods with the same key**: the one earlier in the order of mods wins.
 
+## Normals, metal and roughness
+
+Beside a texture's picture, two more files may lie, named like it but ending in `.normal` or `.metalrough` before the extension:
+
+```
+mods/Sharper Shion/textures/shion/3f0c19a2b4d5e6f7-coat.normal.png        its normals
+mods/Sharper Shion/textures/shion/3f0c19a2b4d5e6f7-coat.metalrough.png    its metal and roughness
+```
+
+They need not have a picture beside them: they work on the game's own texture too. Same shape as the texture, any size, PNG or DDS, as above.
+
+- **Normals** as glTF has them (OpenGL's way, which Blender bakes): red along the picture to the right, green up it, blue out of the surface;
+  128, 128, 255 is flat. The part is lit again for each pixel by the game's own lights, so folds and seams catch them; a flat map draws it as the game does.
+  On the side targets the tilted normal is what occlusion, reflections, rim light and surface detail see (surface detail adds its relief from the
+  colour on top: turn it down for a part with a map of its own).
+- **Metal and roughness** as glTF has them: green the roughness (0 a mirror, 255 matte), blue the metal (0 none, 255 all), red and alpha are not read.
+  Where it has one, a part takes highlights from the game's lights and a reflection of the room's light around it (its ambient and half of each light),
+  metal tinted by its colour, and it is lit less by its colour as it is more metal.
+- Only figures and objects the game lights by its lights take them in their colour; parts whose light is painted in (rooms) take the normals on the
+  side targets alone.
+- The `.glb` of a mod's model brings its maps by itself (MODS.md, "Models").
+
 ## While the game runs
 
 Save a file again and the game shows the new one within about a second, without a restart. A new file, a file removed, or a mod switched on or off is

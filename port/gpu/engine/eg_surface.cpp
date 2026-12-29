@@ -63,6 +63,7 @@ struct Made {
     std::vector<std::vector<uint8_t>> levels;
     bool smooth = false;                        /* the original's mipmaps */
     File file;                                  /* read from it */
+    int map = kPicture;                         /* the file is one of the texture's maps */
 };
 
 }  // namespace
@@ -89,6 +90,8 @@ struct Picture {
     size_t filed_bytes = 0, file_max = 0;       /* file_max: what it may take on the card, 0: its share of Limit */
     bool reading = false, shrinking = false;    /* a read of the file is on its way; one to make it smaller */
     bool listed = false;                        /* in g_on_card */
+    struct Map { File file; Vulkan::ImageHandle img; size_t bytes = 0; };
+    Map maps[2];                                /* a mod's normals, metal and roughness (kNormals, kMetalRough), read from their files */
 };
 
 namespace {
@@ -292,7 +295,7 @@ void Work(bool packed) {
 
 /* The mipmaps of the originals and the mods' files, on threads of their own and not behind the network's work: a new room has hundreds,
    and made while drawing the mipmaps took 4 to 8 ms of a picture.  Until they are there the original is drawn as it is. */
-struct Side { std::weak_ptr<Picture> picture; File file; size_t max = 0; };     /* file.path "": the mipmaps */
+struct Side { std::weak_ptr<Picture> picture; File file; size_t max = 0; int map = kPicture; };     /* file.path "": the mipmaps */
 std::condition_variable& g_more_side = *new std::condition_variable;
 std::deque<Side>& g_side = *new std::deque<Side>;
 
@@ -317,9 +320,10 @@ void SideWork(bool bc) {
                 std::memcpy(m->levels.back().data(), l.data(), l.size() * 4);
             }
         } else {
-            /* the file's alpha is 255 = 1.0, the cut the game's (0x80 = 1.0) */
-            auto r = PackRead(job.file.path, p->w, p->h, bc, p->source.alpha, p->over ? p->cut : std::min(255, (p->cut * 255 + 64) / 128), job.max);
-            m->w = r.w, m->h = r.h, m->format = r.format, m->levels = std::move(r.levels), m->file = std::move(job.file);
+            /* the file's alpha is 255 = 1.0, the cut the game's (0x80 = 1.0); a map's texels are numbers, its alpha is not seen */
+            const bool map = job.map != kPicture;
+            auto r = PackRead(job.file.path, p->w, p->h, bc, !map && p->source.alpha, map ? 0 : p->over ? p->cut : std::min(255, (p->cut * 255 + 64) / 128), job.max, map);
+            m->w = r.w, m->h = r.h, m->format = r.format, m->levels = std::move(r.levels), m->file = std::move(job.file), m->map = job.map;
         }
         std::lock_guard<std::mutex> l(g_lock);
         g_ready.emplace_back(std::move(p), std::move(m));
@@ -327,17 +331,17 @@ void SideWork(bool bc) {
 }
 
 size_t Limit();
-void AskSide(const std::shared_ptr<Picture>& p, const File& file) {
+void AskSide(const std::shared_ptr<Picture>& p, const File& file, int map = kPicture) {
     static bool started = false;
     if (!started) {
         started = true;
         const bool bc = g_dev->get_device_features().enabled_features.textureCompressionBC == VK_TRUE;
         for (int n = std::clamp(int(std::thread::hardware_concurrency()) / 4, 1, 3); n > 0; --n) std::thread(SideWork, bc).detach();
     }
-    if (!file.path.empty()) p->reading = true;
+    if (!file.path.empty() && map == kPicture) p->reading = true;
     std::lock_guard<std::mutex> l(g_lock);
     if (file.path.empty()) g_side.push_front({p, file});     /* (mipmaps are quick: they go first) */
-    else g_side.push_back({p, file, p->file_max ? p->file_max : Limit() / 64});       /* (at most 16 MB a texture with 8 GB on the card) */
+    else g_side.push_back({p, file, map == kPicture && p->file_max ? p->file_max : Limit() / 64, map});       /* (at most 16 MB a texture with 8 GB on the card) */
     g_more_side.notify_one();
 }
 
@@ -347,6 +351,14 @@ void Files(const std::shared_ptr<Picture>& p, const char* name) {
     const uint32_t gen = PackGen();
     if (p->file_gen == gen) return;
     p->file_gen = gen;
+    for (int k = 0; k < 2; ++k) {
+        Picture::Map& m = p->maps[k];
+        const File f = PackFind(p->key, kNormals + k);
+        if (f.path == m.file.path && f.stamp == m.file.stamp) continue;
+        m.file = f;
+        if (f.path.empty()) m.img.reset();
+        else AskSide(p, f, kNormals + k);
+    }
     const File f = PackFind(p->key);
     if (f.path == p->file.path && f.stamp == p->file.stamp) return;
     p->file = f;
@@ -399,7 +411,8 @@ void Trim() {
     std::vector<std::shared_ptr<Picture>> have;
     for (const auto& w : g_on_card)
         if (auto p = w.lock()) {
-            if (p->better || p->filed) g_bytes += (p->better ? p->bytes : 0) + (p->filed ? p->filed_bytes : 0), have.push_back(std::move(p));
+            const size_t maps = (p->maps[0].img ? p->maps[0].bytes : 0) + (p->maps[1].img ? p->maps[1].bytes : 0);
+            if (p->better || p->filed || maps) g_bytes += (p->better ? p->bytes : 0) + (p->filed ? p->filed_bytes : 0) + maps, have.push_back(std::move(p));
             else p->listed = false;
         }
     std::sort(have.begin(), have.end(), [](const auto& a, const auto& b) { return a->used < b->used; });
@@ -415,7 +428,9 @@ void Trim() {
             p->filed.reset(), p->filed_bytes = 0;
             p->file = {}, p->file_gen = 0;              // (when it is drawn again it is read again)
         }
-        if (p->better || p->filed) g_on_card.push_back(p);
+        for (Picture::Map& m : p->maps)
+            if (unseen && m.img && g_bytes > Limit()) g_bytes -= std::min(g_bytes, m.bytes), m.img.reset(), m.file = {}, p->file_gen = 0;
+        if (p->better || p->filed || p->maps[0].img || p->maps[1].img) g_on_card.push_back(p);
         else p->listed = false;
     }
     /* Still above it with only what is in sight: the largest enlarged ones go back to the original, and stay so */
@@ -493,6 +508,13 @@ Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float
     if (!p || !p->plain) return {};
     if (!p->source.px.empty()) Files(p, name);
     Look look;
+    if (p->maps[0].img || p->maps[1].img) {     /* whatever draws the colour: they are read by the image's own texels (eg_part.frag Maps) */
+        p->used.store(g_tick, std::memory_order_relaxed);
+        look.normals = p->maps[0].img, look.metal_rough = p->maps[1].img;
+        look.map_sampler = &Sampler(p->wrap[0], p->wrap[1], true);
+        *mode |= int32_t(look.normals ? 1u << 15 : 0) | int32_t(look.metal_rough ? 1u << 16 : 0);
+        pic[0] = 1.0f / float(p->w), pic[1] = 1.0f / float(p->h);
+    }
     if (p->filed) {
         p->used.store(g_tick, std::memory_order_relaxed);
         look.img = p->filed;
@@ -501,17 +523,17 @@ Look Get(const std::shared_ptr<Picture>& p, const State& s, int32_t* mode, float
         pic[0] = 1.0f / float(p->w), pic[1] = 1.0f / float(p->h), pic[2] = p->over ? 1.0f : 128.0f / 255.0f, pic[3] = 0;     /* (255 = 1.0, or 2.0) */
         return look;
     }
-    if ((!g_smooth && !g_enhanced) || !Bits(s.tex1, 5, 1)) return {};
+    if ((!g_smooth && !g_enhanced) || !Bits(s.tex1, 5, 1)) return look;
     p->used.store(g_tick, std::memory_order_relaxed);
     if (g_enhanced && p->larger && !p->held && p->file.path.empty()) {     /* (a mod's file is on its way: not enlarged for nothing) */
         if (p->better) look.img = p->better;
         else if (g_bytes < Limit() && !p->asked.exchange(true)) Ask(p);     /* (at the limit, none more) */
     }
     if (!look.img) {
-        if (!g_smooth || p->source.px.empty()) return {};
+        if (!g_smooth || p->source.px.empty()) return look;
         if (!p->smooth) {
             if (!p->asked_smooth.exchange(true)) AskSide(p, {});
-            return {};
+            return look;
         }
         look.img = p->smooth;
     }
@@ -527,6 +549,15 @@ namespace {
 void Took(const std::shared_ptr<Picture>& p, const Made& m, Vulkan::ImageHandle img) {
     size_t bytes = 0;
     for (const auto& l : m.levels) bytes += l.size();
+    if (m.map != kPicture) {
+        Picture::Map& to = p->maps[m.map - kNormals];
+        if (m.file.path != to.file.path || m.file.stamp != to.file.stamp) return;      /* (the mods have changed it meanwhile) */
+        g_bytes -= std::min(g_bytes, to.img ? to.bytes : 0);
+        to.img = std::move(img), to.bytes = to.img ? bytes : 0;
+        g_bytes += to.bytes;
+        if (to.img) List(p);
+        return;
+    }
     if (m.smooth || !m.file.path.empty()) {
         const bool current = m.file.path == p->file.path && m.file.stamp == p->file.stamp;      /* (not a file the mods have changed meanwhile) */
         if (m.smooth) {

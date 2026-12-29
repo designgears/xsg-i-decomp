@@ -56,14 +56,23 @@ void Log(const char* f, ...) {
 std::mutex& g_lock = *new std::mutex;           /* (the thread may still wait on them when the program ends) */
 std::condition_variable& g_wake = *new std::condition_variable;
 struct Entry { File file; bool used = false; };
-std::unordered_map<uint64_t, Entry>& g_files = *new std::unordered_map<uint64_t, Entry>;
+/* a texture's key and which of its files: kPicture, kNormals, kMetalRough */
+struct Slot {
+    uint64_t key;
+    int map;
+    bool operator==(const Slot& o) const { return key == o.key && map == o.map; }
+};
+struct SlotHash { size_t operator()(const Slot& s) const { return size_t(s.key ^ uint64_t(s.map) * 0x9e3779b97f4a7c15ull); } };
+using Files = std::unordered_map<Slot, Entry, SlotHash>;
+Files& g_files = *new Files;
 std::atomic<uint32_t> g_gen{1};
 
 struct Out { uint64_t key; std::string name; std::vector<uint32_t> px; int w, h; bool alpha, over; };
 std::deque<Out>& g_out = *new std::deque<Out>;
 
-/* "3f0c19a2b4d5e6f7.png", "char/3f0c19a2b4d5e6f7-shion_eye2.dds": sixteen hex digits, then anything */
-bool KeyOf(const char* rel, uint64_t* key) {
+/* "3f0c19a2b4d5e6f7.png", "char/3f0c19a2b4d5e6f7-shion_eye2.dds": sixteen hex digits, then anything.  map: what the name ends in before
+   its extension, ".normal" (kNormals) or ".metalrough" (kMetalRough), else kPicture */
+bool KeyOf(const char* rel, uint64_t* key, int* map = nullptr) {
     const char* base = rel;
     for (const char* c = rel; *c; ++c)
         if (*c == '/' || *c == '\\') base = c + 1;
@@ -77,6 +86,20 @@ bool KeyOf(const char* rel, uint64_t* key) {
     const char end = base[16];
     if (end && end != '.' && end != '-' && end != '_' && end != ' ') return false;
     *key = k;
+    if (map) {
+        *map = kPicture;
+        const char* dot = std::strrchr(base, '.');
+        const size_t stem = dot ? size_t(dot - base) : std::strlen(base);
+        auto ends = [&](const char* e) {
+            const size_t n = std::strlen(e);
+            if (stem < 16 + n) return false;
+            for (size_t i = 0; i < n; ++i)
+                if ((base[stem - n + i] | 0x20) != e[i]) return false;     /* (e: lower case and dots) */
+            return true;
+        };
+        if (ends(".normal")) *map = kNormals;
+        else if (ends(".metalrough")) *map = kMetalRough;
+    }
     return true;
 }
 
@@ -136,7 +159,7 @@ void MadeList(const std::string& dir, std::vector<std::pair<std::string, std::st
 }
 
 /* The one join with the mods: the files of their folders textures/, the first mod's where two have one; then what the game made */
-void Scan(std::unordered_map<uint64_t, Entry>* files) {
+void Scan(Files* files) {
     std::vector<std::pair<std::string, std::string>> list;      /* (xsg_mods_each holds a lock while it calls back: only collected there) */
     xsg_mods_each(XSG_MOD_TEXTURES, [](void* ctx, const char* rel, const char* path) {
         static_cast<std::vector<std::pair<std::string, std::string>>*>(ctx)->emplace_back(rel, path);
@@ -145,11 +168,12 @@ void Scan(std::unordered_map<uint64_t, Entry>* files) {
     int unknown = 0;
     for (const auto& [rel, path] : list) {
         uint64_t key;
-        if (!KeyOf(rel.c_str(), &key)) {
+        int map;
+        if (!KeyOf(rel.c_str(), &key, &map)) {
             if (rel.size() > 4 && rel.compare(rel.size() - 4, 4, ".txt") && rel.compare(rel.size() - 4, 4, ".ini") && ++unknown <= 5) Log("%s: its name does not begin with a texture's key", path.c_str());
             continue;
         }
-        files->emplace(key, Entry{{path, Stamp(path)}, false});
+        files->emplace(Slot{key, map}, Entry{{path, Stamp(path)}, false});
     }
     if (!list.empty()) Log("%zu textures from files, %d names not understood", files->size(), unknown);
 }
@@ -207,7 +231,7 @@ void Watch() {
         MadeList(MadeDir(), nullptr, &made);
         if (const unsigned g = xsg_mods_gen(); g != seen || made != made_seen) {
             seen = g, made_seen = made;
-            std::unordered_map<uint64_t, Entry> files;
+            Files files;
             Scan(&files);
             std::lock_guard<std::mutex> l(g_lock);
             for (auto& [k, e] : files)
@@ -215,7 +239,7 @@ void Watch() {
             g_files.swap(files);
             ++g_gen;
         } else {
-            std::vector<std::pair<uint64_t, File>> used;
+            std::vector<std::pair<Slot, File>> used;
             {
                 std::lock_guard<std::mutex> l(g_lock);
                 for (const auto& [k, e] : g_files)
@@ -256,8 +280,8 @@ std::vector<uint8_t> Whole(const std::string& path) {
     return d;
 }
 
-void Mipmaps(Read* r, std::vector<uint32_t> px, bool alpha, int cut) {
-    for (auto& l : Levels(std::move(px), int(r->w), int(r->h), alpha, cut)) {
+void Mipmaps(Read* r, std::vector<uint32_t> px, bool alpha, int cut, bool data) {
+    for (auto& l : Levels(std::move(px), int(r->w), int(r->h), alpha, cut, data)) {
         r->levels.emplace_back(l.size() * 4);
         std::memcpy(r->levels.back().data(), l.data(), l.size() * 4);
     }
@@ -265,7 +289,7 @@ void Mipmaps(Read* r, std::vector<uint32_t> px, bool alpha, int cut) {
 
 uint32_t U32(const std::vector<uint8_t>& d, size_t at) { uint32_t v; std::memcpy(&v, &d[at], 4); return v; }
 
-void Dds(const std::vector<uint8_t>& d, Read* r, bool bc, bool alpha, int cut) {
+void Dds(const std::vector<uint8_t>& d, Read* r, bool bc, bool alpha, int cut, bool data) {
     if (d.size() < 128 || U32(d, 4) != 124) { r->problem = "not a DDS file one can read"; return; }
     r->h = U32(d, 12), r->w = U32(d, 16);
     const uint32_t levels = std::max(1u, U32(d, 28)), pf = U32(d, 80), four = U32(d, 84), bits = U32(d, 88), red = U32(d, 92);
@@ -314,7 +338,7 @@ void Dds(const std::vector<uint8_t>& d, Read* r, bool bc, bool alpha, int cut) {
         std::vector<uint32_t> px(size_t(r->w) * r->h);
         std::memcpy(px.data(), r->levels[0].data(), px.size() * 4);
         r->levels.clear();
-        Mipmaps(r, std::move(px), alpha, cut);
+        Mipmaps(r, std::move(px), alpha, cut, data);
     }
 }
 
@@ -327,19 +351,19 @@ void PackStart() {
 
 uint32_t PackGen() { return g_gen.load(std::memory_order_relaxed); }
 
-File PackFind(uint64_t key) {
+File PackFind(uint64_t key, int map) {
     std::lock_guard<std::mutex> l(g_lock);
-    const auto it = g_files.find(key);
+    const auto it = g_files.find(Slot{key, map});
     if (it == g_files.end()) return {};
     it->second.used = true;
     return it->second.file;
 }
 
-Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut, size_t max) {
+Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cut, size_t max, bool data) {
     Read r;
     const auto d = Whole(path);
     if (d.size() >= 4 && !std::memcmp(d.data(), "DDS ", 4)) {
-        Dds(d, &r, bc, alpha, cut);
+        Dds(d, &r, bc, alpha, cut, data);
     } else if (d.size() >= 8 && !std::memcmp(d.data(), "\x89PNG", 4)) {
         int pw = 0, ph = 0, n = 0;
         /* a small file may say it is huge: the size first, before gigabytes are taken for it */
@@ -350,7 +374,7 @@ Read PackRead(const std::string& path, int w, int h, bool bc, bool alpha, int cu
             std::vector<uint32_t> v(size_t(pw) * size_t(ph));
             std::memcpy(v.data(), px, v.size() * 4);
             stbi_image_free(px);
-            Mipmaps(&r, std::move(v), alpha, cut);
+            Mipmaps(&r, std::move(v), alpha, cut, data);
         } else {
             r.problem = std::string("the PNG cannot be read: ") + stbi_failure_reason();
         }

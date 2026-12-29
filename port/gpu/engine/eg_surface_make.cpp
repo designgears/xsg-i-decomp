@@ -333,12 +333,13 @@ std::vector<uint32_t> Enlarge(const Source& s, const std::vector<Rect>& keep) {
     return out;
 }
 
-std::vector<std::vector<uint32_t>> Levels(std::vector<uint32_t> px, int w, int h, bool alpha, int cut) {
+std::vector<std::vector<uint32_t>> Levels(std::vector<uint32_t> px, int w, int h, bool alpha, int cut, bool data) {
     const Gamma& g = Curve();
+    auto in = [&](uint32_t c) { return data ? float(c) / 255 : g.linear[c]; };
     std::vector<Px> a(px.size());       /* linear, times alpha where that is seen */
     for (size_t i = 0; i < px.size(); ++i) {
         const float k = alpha ? float(px[i] >> 24) / 255 : 1.0f;
-        a[i] = {g.linear[px[i] & 255] * k, g.linear[px[i] >> 8 & 255] * k, g.linear[px[i] >> 16 & 255] * k, float(px[i] >> 24) / 255};
+        a[i] = {in(px[i] & 255) * k, in(px[i] >> 8 & 255) * k, in(px[i] >> 16 & 255) * k, float(px[i] >> 24) / 255};
     }
     const float at = (float(cut) - 0.5f) / 255, want = cut > 0 ? Share(a, at, 1) : 0;
     std::vector<std::vector<uint32_t>> out;
@@ -382,7 +383,8 @@ std::vector<std::vector<uint32_t>> Levels(std::vector<uint32_t> px, int w, int h
         for (size_t i = 0; i < b.size(); ++i) {
             const Px& v = b[i];
             const float k = alpha ? std::max(v[3], 1e-4f) : 1.0f;
-            o[i] = g.Code(v[0] / k) | g.Code(v[1] / k) << 8 | g.Code(v[2] / k) << 16 | uint32_t(std::min(v[3] * scale * 255 + 0.5f, 255.0f)) << 24;
+            auto code = [&](float c) { return data ? uint32_t(std::clamp(c, 0.0f, 1.0f) * 255 + 0.5f) : g.Code(c); };
+            o[i] = code(v[0] / k) | code(v[1] / k) << 8 | code(v[2] / k) << 16 | uint32_t(std::min(v[3] * scale * 255 + 0.5f, 255.0f)) << 24;
         }
         out.push_back(std::move(o));
         a = std::move(b), w = nw, h = nh;

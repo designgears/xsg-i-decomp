@@ -43,6 +43,7 @@ struct Draw {
     struct Piece { uint32_t n; bool solid; };
     Piece pieces[4] = {};               /* its indices in turn, each drawn with or without discard (eg_scene.cpp Pieces); none: all with */
     uint8_t npieces = 0;
+    bool Mapped() const { return look.normals || look.metal_rough; }    /* drawn by the programs of MAPS (eg_part.frag) */
 };
 struct Built {
     std::vector<float> quads;

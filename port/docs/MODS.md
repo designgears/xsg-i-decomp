@@ -220,6 +220,14 @@ In the `.glb`:
   the game; a picture painted over gets a new place by itself. Rooms and some robots light their vertices brighter
   than glTF's colors go (up to twice the picture): those come as a second color attribute, `_XSG_COLOR`, and import
   takes it wherever the plain colors were left as exported.
+- shape keys (glTF morph targets) `shape1`, `shape2` ... on the parts the game moves by shapes, and only there: what
+  each shape adds to the first. The game draws such a part between its shapes by a weight it sets itself (a joint the
+  animation moves, or the part's own cycle): 0 is the part as modelled, 1 is `shape1`, 1.5 halfway to `shape2`. The
+  value in Blender only shows a shape; the game ignores it. On this disc every such part has one shape key, and they
+  are few: the eyeballs of the close-up faces (`*_h_face`, Shion's `b06_shion_h_eye_R` and `b07_shion_h_eye_L`: the
+  eyes look about by them), Momo's face colours (`momo_h_face` `b00`, `b01`: a colour shape, see below) and some rooms'
+  moving parts (`map\MC_BTL01`, `MC_EVE28`, `MC_KAS20`, `MC_PRO02`). The faces' mouths (`kuti` parts) are moved by joints,
+  like the rest of the body, and keep moving on a remodelled face as long as its vertices keep their weights.
 - no animations: they are in other files (`motion`, `mtnpack`), and the game's own play on the new model.
 
 What can be changed:
@@ -235,8 +243,23 @@ What can be changed:
     biggest new picture is made smaller, and the log says so. A repainted 256 x 256 picture may so become 64 x 64 there.
 
   Both copies are always made; the switch between engines needs no new conversion.
+- **light**: a material's normal map (`normalTexture`) and metal and roughness (`metallicRoughnessTexture`: green the
+  roughness, blue the metal, as Blender's Principled BSDF exports them) are drawn by the new engine: the cloth's folds, seams
+  and hair strands catch the game's light, metal and glossy parts shine. The game writes them into the cache's `textures/`
+  beside the picture they lie on, by its key, as a texture pack's maps (MODS_TEXTURES.md, "Normals, metal and roughness"),
+  each at its own size in the shape of that picture, with the material's `scale`, `roughnessFactor` and `metallicFactor`
+  laid in. They also work on a picture left as the disc has it. Factors without a map, occlusion and emission are not read;
+  tangents are not needed (the engine finds the directions of the picture on the surface itself, mirrored halves too); a
+  normal map baked for glTF (OpenGL, Y up) is right as it is. `engine = ps2` draws none of this.
 - **shape**: move, add and remove vertices; subdivide. A part keeps its joints and weights (vertex groups `j..`). Up to
-  four joints per vertex count; more are cut to the four strongest.
+  four joints per vertex count; more are cut to the four strongest. A part with shape keys keeps them through a
+  remodel as long as Blender keeps them (subdividing, moving vertices in edit mode, adding vertices do; applying a
+  modifier does not): import writes each vertex's shapes as the disc has them, at any vertex count. A part with shapes
+  takes a few more bytes a vertex, so its batches are smaller (19 vertices instead of 33); the game draws as many as it
+  needs. Blender writes shape keys as sparse accessors (only the vertices a shape moves), which import reads. Blender
+  has no colour shape keys and leaves out `COLOR_0` morph targets, and a part it saves counts as changed (its import
+  and export move vertices by a little): Momo's face (`b00`, `b01`) saved from Blender keeps its first colours (the log
+  says so). Her eyes, and every other part's shapes, come through.
 - **new things** (a hat, a sword): a new object parented to a joint (Blender: Parent > Bone), or weighted to the
   skeleton's vertex groups. The log names the part whose material and light it is drawn with.
 - **more triangles than on the PS2**: as many as the game's memory holds. What does not fit where the game loads the
@@ -260,14 +283,15 @@ then does:
 | `no room for the pictures in the model's texture area` | nothing is written: fewer or smaller pictures |
 | `nothing to draw` | nothing is written: no object could be used |
 | `this model keeps its own pictures inside the .lex` | nothing is written: seven models (matumoto's four marks, the props `obj\aobj000\acc_037` and `acc_064`, the room `map\MC_GUN08`) are not done yet |
-| `part ... moves by shapes on the disc` | written; the changed part keeps its first shape (an eye that no longer looks about, a room's part that no longer moves) |
+| `part ... moves by shapes on the disc ...; changed and without shape keys` | written; the changed part keeps its first shape (an eye that no longer looks about, a room's part that no longer moves): keep its shape keys |
+| `part ...: the game moves it by 1 shape key` | written with the file's first shape keys; the game has no use for more |
+| `part ... does not move by shapes in the game` | written without the shape keys |
 | `... is not a glTF file`, `the file is damaged ...` | nothing is written |
 
 In the game, a model too big for the memory the port can give is not used: the log says so and the disc's is drawn.
 
-Not built yet: new animations; shape keys (a face's mouth and some rooms' parts have several shapes on the disc:
-export writes the first; a part whose shape and pictures are left as they were keeps all of them, a changed one keeps
-the first only); the seven models above; a `.gltf` whose buffers or pictures are files beside it (the game reads a
+Not built yet: new animations; shape keys on a part that has none on the disc (the game moves only those parts by
+shapes); the seven models above; a `.gltf` whose buffers or pictures are files beside it (the game reads a
 `.glb`, or a `.gltf` with everything inside it; the tool reads both).
 
 ## text/: translations

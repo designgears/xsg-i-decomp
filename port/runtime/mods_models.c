@@ -424,11 +424,14 @@ static void log_line(void *ctx, const char *line)
         snprintf(l->line[l->n++], sizeof l->line[0], "%s", line);
 }
 
-/* textures/: the pictures the new engine draws at their own size, named by the key of the small one */
+/* what ends the name of a texture pack's file of normals, of metal and roughness (port/gpu/engine/eg_surface_pack.cpp KeyOf) */
+static const char *const map_end[3] = {".png", ".normal.png", ".metalrough.png"};
+
+/* textures/: the pictures the new engine draws at their own size, and their maps, named by the key of the small one */
 static void write_picture(const XsgGlbPicture *p, const char *slug, const char *dir)
 {
     char path[PATH_N];
-    snprintf(path, sizeof path, "%s/%016llx-%s.png", dir, (unsigned long long)p->key, slug);
+    snprintf(path, sizeof path, "%s/%016llx-%s%s", dir, (unsigned long long)p->key, slug, map_end[p->map]);
     if (p->png) {
         spit(path, p->png, p->png_size);
         return;
@@ -466,7 +469,8 @@ static void prune_picture(void *ctx, const char *name, int dir)
 {
     const PrunePictures *p = ctx;
     const size_t n = strlen(name), k = strlen(p->slug);
-    if (dir || n < 17 + k + 4 || name[16] != '-' || strncmp(name + 17, p->slug, k) || strcmp(name + 17 + k, ".png"))
+    if (dir || n < 17 + k + 4 || name[16] != '-' || strncmp(name + 17, p->slug, k) ||
+        (strcmp(name + 17 + k, map_end[0]) && strcmp(name + 17 + k, map_end[1]) && strcmp(name + 17 + k, map_end[2])))
         return;
     char key[18];
     snprintf(key, sizeof key, "%.16s-", name);
@@ -543,8 +547,10 @@ static int made_before(Group *g, const char *base, const char *tex, char *keep, 
             snprintf(g->out_xtx, sizeof g->out_xtx, "%s.xtx", base);
             whole &= exists(g->out_xtx);
         } else if (sscanf(l, "picture %16s", key) == 1 && strlen(keep) < 64 * 17) {
-            snprintf(path, sizeof path, "%s/%s-%s.png", tex, key, g->slug);
-            whole &= exists(path);
+            int any = 0;        /* (a disc's picture kept has its maps alone) */
+            for (int e = 0; e < 3 && !any; e++)
+                snprintf(path, sizeof path, "%s/%s-%s%s", tex, key, g->slug, map_end[e]), any = exists(path);
+            whole &= any;
             strcat(keep, key), strcat(keep, "-");
         }
         l = e;
@@ -640,8 +646,10 @@ static void make(Group *g)
             }
             for (int k = 0; m->made > 0 && k < out.npictures; k++) {
                 write_picture(&out.pictures[k], g->slug, tex);
-                if (strlen(keep) < 64 * 17)
-                    sprintf(keep + strlen(keep), "%016llx-", (unsigned long long)out.pictures[k].key);
+                char one[18];
+                snprintf(one, sizeof one, "%016llx-", (unsigned long long)out.pictures[k].key);
+                if (strlen(keep) < 64 * 17 && !strstr(keep, one))      /* (a picture and its maps share the key) */
+                    strcat(keep, one);
             }
             xsg_glb_free(&out);
         }

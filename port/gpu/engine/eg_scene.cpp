@@ -52,6 +52,12 @@ const uint32_t kPartFrag[] = {
 const uint32_t kSolidFrag[] = {
 #include "eg_solid.frag.inc"
 };
+const uint32_t kMappedVert[] = {
+#include "eg_mapped.vert.inc"
+};
+const uint32_t kMappedFrag[] = {
+#include "eg_mapped.frag.inc"
+};
 const uint32_t kSkyVert[] = {
 #include "eg_sky.vert.inc"
 };
@@ -69,7 +75,7 @@ void Log(const char* f, ...) {
 }
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_prog, *g_prog_solid, *g_prog_sky;
+Vulkan::Program *g_prog, *g_prog_solid, *g_prog_sky, *g_prog_mapped;
 bool g_solid;                           /* [debug] engine_solid */
 FixedState g_fixed;
 bool g_on;
@@ -680,8 +686,8 @@ void DrawPart(Stage& st, const Frame& f, const PartBuffers& pb, const Draw& d, u
         Issue(*cmd, pb, d, index);
         return;
     }
-    if (!d.npieces) {
-        cmd->set_program(g_prog);
+    if (!d.npieces || d.Mapped()) {
+        cmd->set_program(d.Mapped() ? g_prog_mapped : g_prog);
         Issue(*cmd, pb, d, index);
         return;
     }
@@ -910,6 +916,9 @@ void Issue(Vulkan::CommandBuffer& cmd, const PartBuffers& pb, const Draw& d, uin
     if (!from) return;
     if (d.look.img) cmd.set_texture(0, 2, from->get_view(), *d.look.sampler);
     else cmd.set_texture(0, 2, from->get_view(), Vulkan::StockSampler::NearestClamp);
+    if (d.Mapped())             /* (one missing: mode says so, and any image stands in) */
+        for (const auto& [at, map] : {std::pair{4u, &d.look.normals}, std::pair{5u, &d.look.metal_rough}})
+            cmd.set_texture(0, at, (*map ? *map : g_white)->get_view(), *d.look.map_sampler);
     cmd.set_vertex_binding(0, d.own ? *pb.own : *g_arena.vb, 0, sizeof(Vertex));
     cmd.draw_indexed(n, 1, first, d.base, index);
 }
@@ -1086,6 +1095,13 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     for (int i = 0; i < 3; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
     g_prog = dev->request_program(dev->request_shader(kPartVert, sizeof kPartVert, &vl), dev->request_shader(kPartFrag, sizeof kPartFrag, &fl));
     g_prog_solid = dev->request_program(dev->request_shader(kPartVert, sizeof kPartVert, &vl), dev->request_shader(kSolidFrag, sizeof kSolidFrag, &fl));
+    {
+        Vulkan::ResourceLayout mv = vl, mf = fl;    // (the light's constants, the maps, where the surface lies)
+        mv.output_mask |= 7u << 7, mf.input_mask |= 7u << 7;
+        mf.sets[0].storage_buffer_mask = 3, mf.sets[0].sampled_image_mask = 4 | 16 | 32;
+        for (int i = 3; i < 6; ++i) mf.sets[0].meta[i].array_size = 1;
+        g_prog_mapped = dev->request_program(dev->request_shader(kMappedVert, sizeof kMappedVert, &mv), dev->request_shader(kMappedFrag, sizeof kMappedFrag, &mf));
+    }
     vl.output_mask |= 1u << 8, fl.input_mask |= 1u << 8;
     vl.sets[1].uniform_buffer_mask = fl.sets[1].uniform_buffer_mask = 8;
     fl.sets[1].sampled_image_mask = 1 | 2 | 4 | 16;
@@ -1093,7 +1109,7 @@ void Init(Vulkan::Device* dev, const GpuShm* shm) {
     g_prog_sky = dev->request_program(dev->request_shader(kSkyVert, sizeof kSkyVert, &vl), dev->request_shader(kSkyFrag, sizeof kSkyFrag, &fl));
     g_fixed.Enable(FixedState::Can(*dev));
     g_solid = xsgcfg::GetBool("debug.engine_solid");
-    warm::Name(g_prog, "eg.parts"), warm::Name(g_prog_solid, "eg.parts_solid"), warm::Name(g_prog_sky, "eg.sky");
+    warm::Name(g_prog, "eg.parts"), warm::Name(g_prog_solid, "eg.parts_solid"), warm::Name(g_prog_sky, "eg.sky"), warm::Name(g_prog_mapped, "eg.parts_mapped");
     xsgsky::InitPictures(dev);
     const uint32_t white = 0x80808080u;
     const Vulkan::ImageInitialData init = {&white, 0, 0};

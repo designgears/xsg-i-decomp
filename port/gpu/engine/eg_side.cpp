@@ -20,6 +20,9 @@ const uint32_t kSideVert[] = {
 const uint32_t kSideFrag[] = {
 #include "eg_side.frag.inc"
 };
+const uint32_t kSideMappedFrag[] = {
+#include "eg_side_mapped.frag.inc"
+};
 const uint32_t kViewVert[] = {
 #include "eg_view.vert.inc"
 };
@@ -28,7 +31,7 @@ const uint32_t kDepthFrag[] = {
 };
 
 Vulkan::Device* g_dev;
-Vulkan::Program *g_side, *g_depth;
+Vulkan::Program *g_side, *g_side_mapped, *g_depth;
 Vulkan::ImageHandle g_none;
 Sides g_sides;
 uint32_t g_who;
@@ -50,7 +53,7 @@ bool Sized(Vulkan::ImageHandle& img, uint32_t w, uint32_t h, VkFormat format) {
 /* the surface itself, and it hides what is behind it */
 bool Covers(const Draw& d) { return d.screen && d.strip == 0 && uint8_t(d.cls) <= uint8_t(Class::kCover); }
 
-Vulkan::Program* Make(const uint32_t* v, size_t vn, const uint32_t* f, size_t fn, uint32_t outputs, uint32_t push, bool other) {
+Vulkan::Program* Make(const uint32_t* v, size_t vn, const uint32_t* f, size_t fn, uint32_t outputs, uint32_t push, bool other, bool mapped = false) {
     Vulkan::ResourceLayout vl, fl;
     vl.input_mask = 31;
     vl.output_mask = 0xfff;
@@ -59,9 +62,9 @@ Vulkan::Program* Make(const uint32_t* v, size_t vn, const uint32_t* f, size_t fn
     fl.input_mask = 0xfff;
     fl.output_mask = outputs;
     fl.sets[0].storage_buffer_mask = 2;
-    fl.sets[0].sampled_image_mask = other ? 12 : 4;
+    fl.sets[0].sampled_image_mask = other ? 12 : mapped ? 4 | 16 : 4;
     fl.push_constant_size = push;
-    for (int i = 0; i < 4; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
+    for (int i = 0; i < 5; ++i) vl.sets[0].meta[i].array_size = fl.sets[0].meta[i].array_size = 1;
     return g_dev->request_program(g_dev->request_shader(v, vn, &vl), g_dev->request_shader(f, fn, &fl));
 }
 
@@ -72,8 +75,9 @@ std::function<void(Vulkan::CommandBuffer&, const SceneState&)> g_after_opaque, g
 void InitSides(Vulkan::Device& dev) {
     g_dev = &dev;
     g_side = Make(kSideVert, sizeof kSideVert, kSideFrag, sizeof kSideFrag, 31, 32, false);
+    g_side_mapped = Make(kSideVert, sizeof kSideVert, kSideMappedFrag, sizeof kSideMappedFrag, 31, 32, false, true);
     g_depth = Make(kViewVert, sizeof kViewVert, kDepthFrag, sizeof kDepthFrag, 0, 80, true);
-    warm::Name(g_side, "eg.side"), warm::Name(g_depth, "eg.depth");
+    warm::Name(g_side, "eg.side"), warm::Name(g_side_mapped, "eg.side_mapped"), warm::Name(g_depth, "eg.depth");
     const float zero = 0;
     const Vulkan::ImageInitialData init = {&zero, 0, 0};
     g_none = dev.create_image(Vulkan::ImageCreateInfo::immutable_2d_image(1, 1, VK_FORMAT_R32_SFLOAT), &init);
@@ -173,7 +177,9 @@ void DrawSides(Stage& st, SceneState& scene) {
         if (cut.offset.y == int32_t(m) && cut.extent.height >= st.h) cut.offset.y = 0, cut.extent.height = h;
         if (!strips) {
             cmd.set_scissor(cut);
+            if (d.Mapped()) cmd.set_program(g_side_mapped);       // (its normals tilted by the mod's map: occlusion, reflections, rim and detail see them)
             Issue(cmd, scene.parts, d, i);
+            if (d.Mapped()) cmd.set_program(g_side);
             continue;
         }
         for (const int32_t x0 : {0, int32_t(w - m - beside)}) {

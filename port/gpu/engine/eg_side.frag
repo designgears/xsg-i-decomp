@@ -24,6 +24,9 @@ layout(location = 3) out uint o_object;
 layout(location = 4) out vec2 o_share;
 #include "eg_texture.glsl"
 #include "eg_beside.glsl"
+#ifdef MAPS
+#include "eg_maps.glsl"
+#endif
 
 vec2 Octahedron(vec3 n) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
@@ -34,12 +37,18 @@ void main() {
     const int side = d.mode.x >> 8 & 3, kind = d.side.w & 15, flags = d.side.w >> 4 & 15;
     const bool gone = v_out > 0.0 && (d.mode.x >> 10 & 1) == 0 && ((d.mode.x & 8192) == 0 || abs(v_mid.x) < 256.0 * v_mid.y || SeenIn43()) || v_gone != 0 || (d.mode.x & 16384) != 0 && abs(v_mid.x) < 256.0 * v_mid.y || (side != 0 && gl_FrontFacing == (side == 1));   // (eg_part.frag)
     const vec3 flat_ = cross(dFdx(v_eye), dFdy(v_eye));
+#ifdef MAPS
+    const vec3 tilted = Tilted(dot(v_normal, v_normal) > 0.0 ? normalize(v_normal) : normalize(flat_), -v_eye, v_st);     // (v_eye: to the camera)
+#endif
     vec4 t;
     const vec4 c = Textured(floor(v_col + 1.0 / 256.0), v_st, t);
     if (gone || !Passes(c.a) || (kind == 2 && c.a < 64.0)) discard;     // (2: blended, but it covers what is behind it: the figures' hair)
     o_base = vec4(t.rgb, float(d.side.w & 255 | (d.side.w >> 11 & 1) << 3)) / 255.0;     // (bit 8 of the class: metal, eg_draw.h kMetal)
     vec3 n = dot(v_normal, v_normal) > 0.0 ? normalize(v_normal) : normalize(flat_);
     if (dot(n, v_eye) < 0.0) n = -n;                            // rooms are seen from either side
+#ifdef MAPS
+    n = normalize(dot(n, tilted) < 0.0 ? -tilted : tilted);
+#endif
     o_normal = Octahedron(n);
     o_motion = v_was.z > 0.0 ? (v_was.xy / v_was.z - v_is.xy / v_is.z) * pass.size.xy : vec2(uintBitsToFloat(0x7fc00000u));
     o_object = uint(d.side.w) >> 16;

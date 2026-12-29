@@ -10,6 +10,11 @@ layout(location = 5) in float v_out;
 layout(location = 6) in vec4 v_flat;
 layout(location = 12) in vec2 v_mid;
 layout(location = 0) out vec4 o_col;
+#ifdef MAPS
+layout(location = 7) in vec3 v_mnrm;        // eg_part.vert
+layout(location = 8) in vec3 v_mpos;
+layout(location = 9) flat in int v_lit;
+#endif
 #ifdef SKY
 layout(location = 8) in vec4 v_clip;
 #endif
@@ -19,6 +24,39 @@ layout(early_fragment_tests) in;
 #endif
 #include "eg_texture.glsl"
 #include "eg_beside.glsl"
+#ifdef MAPS
+// A part with a mod's normals, metal and roughness: lit again for each pixel by the game's own three lights (eg_part.vert)
+#include "eg_maps.glsl"
+layout(std430, set = 0, binding = 0) readonly buffer Quads { vec4 quad[]; };
+vec4 K(int q) { return quad[d.at.x + q - 962]; }
+vec3 L3(vec3 v) { return K(973).xyz * v.x + K(974).xyz * v.y + K(975).xyz * v.z; }
+vec3 C3(vec3 v) { return K(977).xyz * v.x + K(978).xyz * v.y + K(979).xyz * v.z; }
+vec3 Diffuse() { return (d.at.w >= 0 ? quad[d.at.w] : K(968)).xyz * K(971).xyz; }
+// the vertex's light for another normal
+vec3 Lit(vec3 n) { return K(980).xyz + C3(max(L3(n), vec3(0.0))) * Diffuse(); }
+const float PI = 3.14159265;
+// What the lights and the room give back off the surface, 1.0 = white: GGX, Smith's visibility, Schlick's Fresnel; the room as the
+// ambient and half of each light from all sides, by Karis's fit of the split sum.  rm: roughness, metal
+vec3 Shine(vec3 n, vec3 albedo, vec2 rm) {
+    const vec3 V = normalize(K(976).xyz - v_mpos), N = normalize(n);
+    const float a = max(rm.x * rm.x, 0.002), a2 = a * a, nv = max(dot(N, V), 1e-4);
+    const vec3 f0 = mix(vec3(0.04), albedo, rm.y);
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < 3; ++k) {
+        const vec3 l = vec3(K(973)[k], K(974)[k], K(975)[k]);      // (the light's direction; its length is its strength, as in L3)
+        const float ll = length(l), nl = ll > 0.0 ? dot(N, l / ll) : 0.0;
+        if (nl <= 0.0) continue;
+        const vec3 H = normalize(l / ll + V);
+        const float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0), q = nh * nh * (a2 - 1.0) + 1.0;
+        const float D = a2 / (PI * q * q), vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
+        sum += K(977 + k).xyz * ll * nl * D * vis * PI * (f0 + (1.0 - f0) * pow(1.0 - vh, 5.0));
+    }
+    const vec4 r = rm.x * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    const float e = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    const vec2 ab = vec2(-1.04, 1.04) * e + r.zw;
+    return sum + (K(980).xyz + C3(vec3(0.5)) * Diffuse()) * (f0 * ab.x + ab.y);
+}
+#endif
 #ifdef SKY
 #define SKY_SIZE d.wrap.zw
 vec4 Texel(ivec2 i, ivec2 size) { return Texel(i); }
@@ -29,8 +67,16 @@ void main() {
     const vec4 at = v_out > 0.0 ? v_flat : v_col;
     vec4 c = floor(at + 1.0 / 256.0);
     if (FINE) c.rgb = at.rgb;
+#ifdef MAPS
+    const vec3 tilted = Tilted(v_mnrm, v_mpos, v_st);
+    const vec2 rm = RoughMetal(v_st);
+    if (v_lit != 0) c.rgb = min(Whole(c.rgb * min(Lit(tilted) / max(Lit(v_mnrm), vec3(1.0 / 256.0)), vec3(4.0))), vec3(255.0));     // (a flat map: as the vertex lit it)
+#endif
     vec4 t;
     c = Textured(c, v_st, t);
+#ifdef MAPS
+    if (v_lit != 0 && (d.mode.x & 65536) != 0) c.rgb = min(Whole(c.rgb * (1.0 - rm.y) + Shine(tilted, t.rgb / 255.0, rm) * 255.0), vec3(255.0));
+#endif
 #ifndef SOLID
     const int side = d.mode.x >> 8 & 3;
     // The VU drops a triangle with a corner far outside or behind the camera.  The game's own cameras count on it (close-ups through

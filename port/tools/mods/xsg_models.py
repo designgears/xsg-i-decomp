@@ -350,7 +350,7 @@ def vif_batches(geo):
                 continue
             n, keys = head[0] & 0x7FFF, head[3] & 0xFFFF
             if 3 <= n <= 160:
-                out.append(("strip", n, keys, head[2] & 0xFFFF, [list(mem[k]) for k in range(1 + 6 * n)], got))
+                out.append(("strip", n, keys, head[2] & 0xFFFF, [list(mem[k & 1023]) for k in range(1 + 6 * n + (2 * n * (keys + 1) if keys else 0))], got))
     return out
 
 
@@ -378,7 +378,8 @@ class Model:
         go, gs = i32(lex, o + 0x24), i32(lex, o + 0x28)
         return {"at": o, "name": cstr(lex[o:o + 32]), "flags": u32(lex, o + 0x20), "part": i32(lex, o + 0x2C), "ids": list(ids),
                 "matfl": u32(lex, o + 0xC0), "tex0": struct.unpack_from("<Q", lex, o + 0x120)[0], "clamp": struct.unpack_from("<Q", lex, o + 0x130)[0],
-                "texname": cstr(lex[o + 0x150:o + 0x170]), "matname": cstr(lex[o + 0x170:o + 0x190]), "geo": lex[o + go:o + go + gs]}
+                "texname": cstr(lex[o + 0x150:o + 0x170]), "matname": cstr(lex[o + 0x170:o + 0x190]), "geo": lex[o + go:o + go + gs],
+                "colour_keys": lex[o + 0x16F] == 2}
 
     def part_matrix(self, ids):
         """the matrix a part without joints is drawn with (the first of its ids; nml_model_set.c weightedMatrices): for a
@@ -492,8 +493,23 @@ def face_normals(pos):
     return [out[0] if out else first] * min(2, len(pos)) + out
 
 
+def shapes_of(n, keys, mem, colours):
+    """each vertex's shapes 0 .. keys as a batch has them after its streams (+1+6n): per vertex keys+1 quadwords of
+    places (xyz, w = S), then as many of normals (w = T, or 0); or, where the part's material says so (colour_keys),
+    of colours only.  The game draws a part between two of them by a weight (VU1 qw 734.w: the part's matrix's
+    [2][3], from a joint the motion moves, act_2.c nmlModelSetShapeId, or the part's own cycle)"""
+    if not keys:
+        return None
+    k1, at = keys + 1, 1 + 6 * n
+    if colours:
+        return [[[asf(c) for c in mem[at + i * k1 + s]] for s in range(k1)] for i in range(n)]
+    return [[([asf(c) for c in mem[at + i * k1 + s][:3]], [asf(c) for c in mem[at + (n + i) * k1 + s][:3]]) for s in range(k1)]
+            for i in range(n)]
+
+
 def strips(m, blk):
-    """each strip of a part: its vertices (place, normal, uv, colour, bones, weights) and the TEX0, CLAMP it is drawn with"""
+    """each strip of a part: its vertices (place, normal, uv, colour, bones, weights), the TEX0, CLAMP it is drawn with,
+    its number of shapes past the first and the shapes (shapes_of)"""
     t0, cl = blk["tex0"], blk["clamp"]
     f = blk["flags"]
     ids = blk["ids"]
@@ -529,7 +545,7 @@ def strips(m, blk):
                 else:
                     nrm = faces[k]
                 vs.append((pos[k], nrm, (asf(mem[1 + k][3]), asf(S[3])), [float(c) if lay["ints"] else asf(c) for c in C], [], []))
-            out.append((vs, t0, cl, keys))
+            out.append((vs, t0, cl, keys, shapes_of(n, keys, mem, blk["colour_keys"])))
             continue
         for k in range(n):
             P, N = mem[1 + k], mem[1 + n + k]
@@ -553,7 +569,7 @@ def strips(m, blk):
                 skipped += 1
                 js, ws = [0], [1.0]
             vs.append(([asf(c) for c in P[:3]], [asf(c) for c in N[:3]], (asf(P[3]), asf(N[3])), [asf(c) for c in C], js, ws))
-        out.append((vs, t0, cl, keys))
+        out.append((vs, t0, cl, keys, shapes_of(n, keys, mem, blk["colour_keys"])))
     return out, skipped
 
 
@@ -597,6 +613,12 @@ class Glb:
         body = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(self.bin), 0x004E4942) + self.bin
         with open(path, "wb") as f:
             f.write(struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body)
+
+
+def unit(n, other=(0.0, 1.0, 0.0)):
+    """a normal of length 1 (other where it has none)"""
+    ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) or 1.0
+    return (n[0] / ln, n[1] / ln, n[2] / ln) if ln > 1e-6 else tuple(other)
 
 
 def matmul(a, b):
@@ -702,23 +724,36 @@ def export(m, out, log=print):
         if place and m.samples:
             # a part without joints in a model with them: where its matrix puts it, on the joint that stands there
             tie = min(range(m.samples), key=lambda j: sum(abs(a - c) for a, c in zip(place, world[j])))
-            ss = [([(apply(place, v[0]), apply(place, v[1], 0.0), v[2], v[3], [tie], [1.0]) for v in vs], t0, cl, keys)
-                  for vs, t0, cl, keys in ss]
+            ss = [([(apply(place, v[0]), apply(place, v[1], 0.0), v[2], v[3], [tie], [1.0]) for v in vs], t0, cl, keys,
+                   shp and [x if blk["colour_keys"] else [(apply(place, p_), apply(place, n_, 0.0)) for p_, n_ in x] for x in shp])
+                  for vs, t0, cl, keys, shp in ss]
+        # the shapes as glTF morph targets (Blender's shape keys) shape1 ... shapeK: what each shape adds to the first. The
+        # game goes from the first to shape1 as the part's weight goes from 0 to 1, on to shape2 from 1 to 2 ...; a strip
+        # with fewer shapes stays at its last
+        nkeys = max(st[3] for st in ss) if ss else 0
+        morphs += nkeys > 0
         prims = {}
-        for vs, t0, cl, keys in ss:
-            morphs += keys > 0
+        for vs, t0, cl, keys, shp in ss:
             textured = blk["matfl"] & 1 and t0 != 0
             mi = material(t0, cl, textured)
             su, sv = uv_scale(t0, cl) if textured else (1.0, 1.0)
             p = prims.setdefault(mi, {"v": [], "seen": {}, "i": []})
             idx = []
-            for pos, nrm, uv, col, js, ws in vs:
+            for k, (pos, nrm, uv, col, js, ws) in enumerate(vs):
                 js4 = (js + [0, 0, 0])[:4]
                 ws4 = (ws + [0.0, 0.0, 0.0])[:4]
                 s = sum(ws4) or 1.0
                 ws4 = [w_ / s for w_ in ws4]
+                adds = []
+                for key in range(1, nkeys + 1):
+                    x = shp[k][min(key, keys)] if keys else None
+                    if blk["colour_keys"]:
+                        adds.append(tuple(x[c] / 128.0 - col[c] / 128.0 for c in range(4)) if x else (0.0,) * 4)
+                    else:
+                        adds.append((tuple(x[0][c] - pos[c] for c in range(3)), tuple(a - b_ for a, b_ in zip(unit(x[1], unit(nrm)), unit(nrm))))
+                                    if x else ((0.0,) * 3, (0.0,) * 3))
                 vert = (tuple(pos), tuple(nrm), (uv[0] * su, uv[1] * sv), tuple(min(1.0, max(0.0, c / 128.0)) for c in col), tuple(js4), tuple(ws4),
-                        tuple(max(0.0, c / 128.0) for c in col))
+                        tuple(max(0.0, c / 128.0) for c in col), tuple(adds))
                 k = p["seen"].get(vert)
                 if k is None:
                     k = p["seen"][vert] = len(p["v"])
@@ -735,11 +770,7 @@ def export(m, out, log=print):
         for mi, p in prims.items():
             vs = p["v"]
             total += len(p["i"]) // 3
-            norms = []
-            for v in vs:
-                n = v[1]
-                ln = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) or 1.0
-                norms.append((n[0] / ln, n[1] / ln, n[2] / ln) if ln > 1e-6 else (0.0, 1.0, 0.0))
+            norms = [unit(v[1]) for v in vs]
             attrs = {"POSITION": g.accessor("f", 5126, "VEC3", [v[0] for v in vs], 34962, minmax=True),
                      "NORMAL": g.accessor("f", 5126, "VEC3", norms, 34962),
                      "TEXCOORD_0": g.accessor("f", 5126, "VEC2", [v[2] for v in vs], 34962),
@@ -752,6 +783,14 @@ def export(m, out, log=print):
             big = len(vs) > 65535
             ind = g.accessor("I" if big else "H", 5125 if big else 5123, "SCALAR", p["i"], 34963)
             mesh["primitives"].append({"attributes": attrs, "indices": ind, "material": mi})
+            if nkeys:
+                mesh["primitives"][-1]["targets"] = [
+                    {"COLOR_0": g.accessor("f", 5126, "VEC4", [v[7][key] for v in vs], 34962)} if blk["colour_keys"] else
+                    {"POSITION": g.accessor("f", 5126, "VEC3", [v[7][key][0] for v in vs], 34962, minmax=True),
+                     "NORMAL": g.accessor("f", 5126, "VEC3", [v[7][key][1] for v in vs], 34962)} for key in range(nkeys)]
+        if nkeys:
+            mesh["weights"] = [0.0] * nkeys
+            mesh["extras"] = {"targetNames": ["shape%d" % (key + 1) for key in range(nkeys)]}
         doc["meshes"].append(mesh)
         if m.samples:
             doc["nodes"].append({"name": mesh["name"], "mesh": len(doc["meshes"]) - 1, "skin": 0})
@@ -761,7 +800,7 @@ def export(m, out, log=print):
     g.write(out)
     log("%s: %d parts, %d triangles, %d joints, %d pictures" % (out, len(doc["meshes"]), total, m.samples, len(pictures)))
     if morphs:
-        log("  %d strips have shape keys (morphs); only their first shape is written" % morphs)
+        log("  %d parts move by shapes (morphs): written as shape keys shape1 ..." % morphs)
     if lost:
         log("  %d vertices name no joint of the skeleton; they are tied to joint j00" % lost)
 
@@ -812,19 +851,27 @@ class Gltf:
 
     def accessor(self, i):
         a = self.doc["accessors"][i]
-        if "sparse" in a:
-            raise ValueError("accessor %d is sparse; export without shape keys or apply them" % i)
         width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
         fmt, scale = {5120: ("b", 127.0), 5121: ("B", 255.0), 5122: ("h", 32767.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}[a["componentType"]]
-        data, stride = self.view(a["bufferView"])
-        o, size = a.get("byteOffset", 0), struct.calcsize(fmt) * width
-        stride = stride or size
-        out = []
-        for k in range(a["count"]):
-            r = struct.unpack_from("<%d%s" % (width, fmt), data, o + stride * k)
-            if a.get("normalized"):
-                r = tuple(max(-1.0, x / scale) for x in r)
-            out.append(r)
+        size = struct.calcsize(fmt) * width
+
+        def rows(view, o, count, f=fmt, w=width, values=True):
+            data, stride = self.view(view)
+            out = []
+            for k in range(count):
+                r = struct.unpack_from("<%d%s" % (w, f), data, o + (stride or struct.calcsize(f) * w) * k)
+                if a.get("normalized") and values:
+                    r = tuple(max(-1.0, x / scale) for x in r)
+                out.append(r)
+            return out
+        # (without a bufferView all zeros; sparse: some rows given apart, as Blender writes shape keys)
+        out = rows(a["bufferView"], a.get("byteOffset", 0), a["count"]) if "bufferView" in a else [(0.0 if fmt == "f" else 0,) * width] * a["count"]
+        if "sparse" in a:
+            sp = a["sparse"]
+            ix = sp["indices"]
+            at = rows(ix["bufferView"], ix.get("byteOffset", 0), sp["count"], {5121: "B", 5123: "H", 5125: "I"}[ix["componentType"]], 1, False)
+            for (k,), r in zip(at, rows(sp["values"]["bufferView"], sp["values"].get("byteOffset", 0), sp["count"])):
+                out[k] = r
         return out
 
     def local(self, i):
@@ -941,12 +988,43 @@ def kind_for(verts, was):
     return was if (was, need) in ((SKIN, BLEND), (SKIN, RIGID), (BLEND, RIGID)) or was == need else need
 
 
-def encode(verts, seq, kind):
+def shape(v, key):
+    """a vertex's shape `key` (0 the first, its own place, normal and colour; past the file's last: that one)"""
+    return (v[0], v[1], v[3]) if not key or not v[6] else v[6][min(key, len(v[6])) - 1]
+
+
+KEYS_ROOM = 1 + 6 * MAX_BATCH    # a batch's quadwords, its shapes with it: no more than the disc's largest batches take
+
+
+def keys_most(most, keys, colours):
+    """the most vertices of a batch with `keys` shapes past the first"""
+    if not keys:
+        return most
+    room = (KEYS_ROOM - 1) // (6 + (keys + 1) * (1 if colours else 2))
+    if room < 4:
+        raise ValueError("a part moves by too many shapes to be written (%d)" % keys)
+    return min(most, room)
+
+
+def encode_keys(vs, keys, colours, second):
+    """a batch's shapes (shapes_of), unpacked after its streams: per vertex keys+1 places with S, then as many normals
+    with `second` (T, or 0 where the strip's second stream holds no normals); or the colours"""
+    n = len(vs)
+    rows = [shape(v, k)[2] for v in vs for k in range(keys + 1)] if colours else \
+        [tuple(shape(v, k)[0]) + (v[2][0],) for v in vs for k in range(keys + 1)] + \
+        [tuple(shape(v, k)[1]) + (second(v),) for v in vs for k in range(keys + 1)]
+    w = [0x6C008000 | (len(rows) & 0xFF) << 16 | (1 + 6 * n)]
+    for r in rows:
+        w += [fbits(x) for x in r]
+    return w
+
+
+def encode(verts, seq, kind, keys=0, colours=False):
     """one batch as the disc's parts have it (VU1 set 2): header, P, N; C; then B, W for skin_lit; B alone for blend_lit
-    (two bones, their weights in its z, w) and rigid_lit (one bone, in its x)"""
+    (two bones, their weights in its z, w) and rigid_lit (one bone, in its x); then its shapes"""
     n = len(seq)
     vs = [verts[i] for i in seq]
-    w = [0x01000101, 0x6C008000 | (1 + 2 * n) << 16, n | 0x8000, n // 4 + 1, 0, 0]
+    w = [0x01000101, 0x6C008000 | (1 + 2 * n) << 16, n | 0x8000, n // 4 + 1, 0, keys]
     for v in vs:
         w += [fbits(v[0][0]), fbits(v[0][1]), fbits(v[0][2]), fbits(v[2][0])]
     for v in vs:
@@ -969,6 +1047,8 @@ def encode(verts, seq, kind):
             w += [BONE0 + 4 * k if k is not None else 0 for k in v[4]]
         for v in vs:
             w += [fbits(x) for x in v[5]]
+    if keys:
+        w += encode_keys(vs, keys, colours, lambda v: v[2][1])
     w.append(0x17000000)
     return w
 
@@ -1015,15 +1095,20 @@ def vif_codes(geo):
             i += (code & 0xFFFF or 65536) * 4
 
 
-def same_shape(m, b, sections, back):
-    """the file's part b is the disc's first shape of it, unchanged (its places and uv): the disc's part is kept as it is,
-    with the shapes it moves by"""
-    def key(pos, uv):      # (to a thousandth, as port/runtime/mods_glb.c has it)
-        return tuple(math.floor(x * 1000 + 0.5) for x in pos), math.floor(uv[0] * 1000 + 0.5), math.floor(uv[1] * 1000 + 0.5)
+def same_shape(m, b, sections, back, keys=0):
+    """the file's part b is the disc's first shape of it, unchanged (its places and uv; and its shapes 1 .. keys, where
+    the file has shape keys): the disc's part is kept as it is, with the shapes it moves by"""
+    colours = m.block(b)["colour_keys"]
+
+    def key(pos, uv, more=()):      # (to a thousandth, as port/runtime/mods_glb.c has it)
+        return (tuple(math.floor(x * 1000 + 0.5) for x in pos), math.floor(uv[0] * 1000 + 0.5), math.floor(uv[1] * 1000 + 0.5),
+                tuple(tuple(math.floor(x * 1000 + 0.5) for x in val) for val in more))
     disc, pics = set(), set()
-    for vs, t0, cl, _ in strips(m, m.block(b))[0]:
+    for vs, t0, cl, ks, shp in strips(m, m.block(b))[0]:
         su, sv = uv_scale(t0, cl) if m.block(b)["matfl"] & 1 and t0 else (1.0, 1.0)
-        disc |= {key(v[0], (v[2][0] * su, v[2][1] * sv)) for v in vs}
+        for k, v in enumerate(vs):
+            more = [(shp[k][min(s, ks)] if colours else shp[k][min(s, ks)][0]) if ks else (v[3] if colours else v[0]) for s in range(1, keys + 1)]
+            disc.add(key(v[0], (v[2][0] * su, v[2][1] * sv), more))
         pics.add(texture_key(t0, cl) if m.block(b)["matfl"] & 1 and t0 else None)
     def ours_key(pic):
         if pic and pic[0] == "new":
@@ -1031,7 +1116,8 @@ def same_shape(m, b, sections, back):
         return texture_key(pic[1], pic[2]) if pic and pic[1] else None
     if any(ours_key(pic) not in pics for pic, _ in sections):
         return False
-    ours = {key(apply(back, v[0]), v[2]) for _, tris in sections for t in tris for v in t}
+    ours = {key(apply(back, v[0]), v[2], [shape(v, s)[2] if colours else apply(back, shape(v, s)[0]) for s in range(1, keys + 1)])
+            for _, tris in sections for t in tris for v in t}
     return ours == disc
 
 
@@ -1047,13 +1133,13 @@ def nearest_normal(nrm):
     return max(range(len(NORMALS)), key=lambda k: sum(a * b for a, b in zip(NORMALS[k], nrm)))
 
 
-def encode0(verts, seq, lay):
+def encode0(verts, seq, lay, keys=0, colours=False):
     """one batch of a part without joints, laid out as the disc's part has its (plain_layout) and in its unpack formats:
     the header and P (w = S); T in the next stream's w (its xyz a normal, a number into NORMALS, T again or 0); C as
-    bytes or floats; the facing normals of the strip's triangles"""
+    bytes or floats; the facing normals of the strip's triangles; then its shapes"""
     n = len(seq)
     vs = [verts[i] for i in seq]
-    w = [0x01000101, 0x6C008000 | (1 + n) << 16, n | 0x8000, 0 if lay["y0"] else n // 4 + 1, 0, 0]
+    w = [0x01000101, 0x6C008000 | (1 + n) << 16, n | 0x8000, 0 if lay["y0"] else n // 4 + 1, 0, keys]
     for v in vs:
         w += [fbits(v[0][0]), fbits(v[0][1]), fbits(v[0][2]), fbits(v[2][0])]
     if lay["second"] in ("copy", "index"):
@@ -1080,6 +1166,8 @@ def encode0(verts, seq, lay):
         w.append(0x68008000 | n << 16 | (1 + 3 * n))
         for x in face_normals([v[0] for v in vs]):
             w += [fbits(c) for c in x]
+    if keys:
+        w += encode_keys(vs, keys, colours, lambda v: 0.0)
     w.append(0x17000000)
     return w
 
@@ -1349,10 +1437,13 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
             if skin and not Js:
                 errors.append("%s has a skin but no joints on its vertices" % label)
                 continue
+            # the shape keys (morph targets): what each adds to the places, normals and colours
+            targets = [[gl.accessor(t[a]) if a in t else None for a in ("POSITION", "NORMAL", "COLOR_0")] for t in pr.get("targets", [])]
             idx = [i[0] for i in gl.accessor(pr["indices"])] if "indices" in pr else list(range(len(P)))
             tris = triangles(pr.get("mode", 4), idx)
             if not tris:
                 continue
+            given = N is not None
             if N is None:
                 N = [[0.0, 0.0, 0.0] for _ in P]
                 for a, b, c in tris:
@@ -1406,9 +1497,19 @@ def import_model(m, name, path, xtx, room, log=print, others=None):
                 if bm_:
                     pos, nrm = apply(bm_, pos), apply(bm_, nrm, 0.0)
                 ln = math.sqrt(sum(x * x for x in nrm)) or 1.0
-                col = C[v] if C else (1.0, 1.0, 1.0, 1.0)
-                col = [min(2.0, max(0.0, (col[k] if k < len(col) else 1.0) * factor[k])) * 128.0 for k in range(4)]
-                verts.append((pos, [x / ln for x in nrm], T[v][:2], col, [j for j, _ in top], [w_ / s for _, w_ in top]))
+                col0 = C[v] if C else (1.0, 1.0, 1.0, 1.0)
+                col = [min(2.0, max(0.0, (col0[k] if k < len(col0) else 1.0) * factor[k])) * 128.0 for k in range(4)]
+                shapes = []
+                for tp, tn, tc in targets:
+                    sp = [P[v][k] + (tp[v][k] if tp else 0.0) for k in range(3)]
+                    sn = [N[v][k] + (tn[v][k] if tn and given else 0.0) for k in range(3)]
+                    if bm_:
+                        sp, sn = apply(bm_, sp), apply(bm_, sn, 0.0)
+                    sl = math.sqrt(sum(x * x for x in sn)) or 1.0
+                    sc = [min(2.0, max(0.0, ((col0[k] if k < len(col0) else 1.0) + (tc[v][k] if tc and k < len(tc[v]) else 0.0)) * factor[k])) * 128.0
+                          for k in range(4)]
+                    shapes.append((tuple(sp), tuple(x / sl for x in sn), tuple(sc)))
+                verts.append((pos, [x / ln for x in nrm], T[v][:2], col, [j for j, _ in top], [w_ / s for _, w_ in top], tuple(shapes)))
             if many:
                 log("  %s: %d vertices hang on more than four joints; the four strongest are kept" % (label, many))
             g = groups.setdefault((tb, mi), {"label": label, "tris": []})
@@ -1521,21 +1622,31 @@ def write_lex(m, out_blocks, tri_total, log):
                 if lay["indexed"]:
                     raise ValueError("part %d (%s) takes its positions from a table (VU1 program 0418); the tool cannot write those"
                                      % (b, m.block(b)["name"]))
-            if any(s[3] for s in strips(m, m.block(b))[0]):
-                if same_shape(m, b, sections, back):     # its shapes kept: the disc's part as it is
+            keys = max([s[3] for s in strips(m, m.block(b))[0]] + [0])     # the shapes the game moves the part by, past the first
+            colours = m.block(b)["colour_keys"]
+            shaped = max([len(v[6]) for _, tris in sections for t in tris for v in t] + [0])    # the file's shape keys
+            if keys:
+                if same_shape(m, b, sections, back, keys if shaped else 0):     # its shapes kept: the disc's part as it is
                     parts.append((rec, m.block(b)["geo"] + b"\0" * (-len(m.block(b)["geo"]) % 16)))
                     pts = [v[0] for _, tris in sections for t in tris for v in t]
                     lo_all = [min([a] + [p[k] for p in pts]) for k, a in enumerate(lo_all)]
                     hi_all = [max([a] + [p[k] for p in pts]) for k, a in enumerate(hi_all)]
                     continue
-                log("  part %d (%s) moves by shapes on the disc (an expression, a room's moving part); changed, it is written "
-                    "without them and keeps its first shape" % (b, m.block(b)["name"]))
+                if not shaped:
+                    log("  part %d (%s) moves by shapes on the disc (an eye, a room's moving part); changed and without shape keys, "
+                        "it keeps its first shape" % (b, m.block(b)["name"]))
+                    keys = 0
+                elif shaped > keys:
+                    log("  part %d (%s): the game moves it by %d shape key%s; the file's first %s written" % (
+                        b, m.block(b)["name"], keys, "s" if keys > 1 else "", "are" if keys > 1 else "is"))
+            elif shaped:
+                log("  part %d (%s) does not move by shapes in the game; its shape keys are left out" % (b, m.block(b)["name"]))
             if plain:
                 js = []
             elif not set(m.comb0 + 1 + j for j in js) <= set(ids[1:]):   # (the disc's part's list where it holds them all)
                 ids = [ids[0]] + [m.comb0 + 1 + j for j in js]
             slot = {j: ids.index(m.comb0 + 1 + j, 1) for j in js}
-            most = MAX_BATCH_TWO if two_strips(u32(rec, 0xC0)) else MAX_BATCH
+            most = keys_most(MAX_BATCH_TWO if two_strips(u32(rec, 0xC0)) else MAX_BATCH, keys, colours)
             pts = []
             for si, (pic, tris) in enumerate(sections):
                 if pic is None:
@@ -1554,28 +1665,32 @@ def write_lex(m, out_blocks, tri_total, log):
                 else:
                     geo += register_batch(t0, cl, m.block(b)["geo"])
                 pts += [v[0] for t in tris for v in t]
+                if keys and not colours:     # (the bounds hold every shape)
+                    pts += [shape(v, k)[0] for t in tris for v in t for k in range(1, keys + 1)]
                 if plain:
-                    tris = [[(apply(back, v[0]), apply(back, v[1], 0.0), v[2], v[3], (), ()) for v in t] for t in tris]
+                    tris = [[(apply(back, v[0]), apply(back, v[1], 0.0), v[2], v[3], (), (),
+                              tuple((apply(back, p_), apply(back, n_, 0.0), c_) for p_, n_, c_ in v[6])) for v in t] for t in tris]
                 index, verts, tri_idx = {}, [], []
                 for t in tris:
                     tri = []
                     for v in t:
-                        key = (tuple(v[0]), tuple(v[1]), (v[2][0] / su, v[2][1] / sv), tuple(v[3]), tuple(v[4]), tuple(v[5]))
+                        key = (tuple(v[0]), tuple(v[1]), (v[2][0] / su, v[2][1] / sv), tuple(v[3]), tuple(v[4]), tuple(v[5]),
+                               tuple((tuple(p_), tuple(n_), tuple(c_)) for p_, n_, c_ in v[6]) if keys else ())
                         if key not in index:
                             index[key] = len(verts)
                             verts.append((key[0], key[1], key[2], key[3], tuple((list(slot[j] for j in key[4]) + [None] * 3)[:4]),
-                                          tuple((list(key[5]) + [0.0] * 3)[:4])))
+                                          tuple((list(key[5]) + [0.0] * 3)[:4]), key[6]))
                         tri.append(index[key])
                     if len(set(tri)) == 3:      # (two of the file's vertices the same one here: a triangle of no area)
                         tri_idx.append(tuple(tri))
                 if plain:
                     kind = 0
                     for seq in batches(stripify(tri_idx), most):
-                        geo += encode0(verts, seq, lay)
+                        geo += encode0(verts, seq, lay, keys, colours)
                 else:
                     kind = kind_for(verts, u32(rec, 0x20) & 7)
                     for seq in batches(stripify(tri_idx), most):
-                        geo += encode(verts, seq, kind)
+                        geo += encode(verts, seq, kind, keys, colours)
             lo_all = [min([a] + [p[k] for p in pts]) for k, a in enumerate(lo_all)]
             hi_all = [max([a] + [p[k] for p in pts]) for k, a in enumerate(hi_all)]
             if plain:           # (the part's bounds in its own space, as the game tests them with its matrix)

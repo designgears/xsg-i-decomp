@@ -79,6 +79,7 @@ static const struct { const char *name, *scene, *pad, *what; int give, call; } r
     {"battle", "cf9011", 0, "Shion + KOS-MOS vs U-TIC soldier"},
     {"battle_fx", "cf9021", 0, "battle whose opening is a large effect"},
     {"field", "cf9051", 0, "plays a short scene, then free walking in MC_KOU01"},
+    {"talk_shion", "ev1010", 0, "the first story scene: Shion talking in close-up (her _h_face, at about +200)"},
     {"pause", "cf9051", "+600:START", "field, then the pause screen", 0},
     {"menu", "cf9051", MENU, "field, then the main menu", 1},
     {"menu_items", "cf9051", MENU ",+800:CIRCLE", "main menu > Items", 1},
